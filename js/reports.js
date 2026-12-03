@@ -1,14 +1,16 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.6 Compact Reports + Student Profile & Quick Clear
+// MathPulse ป.4-6 — v2.8.1 Compact Reports + Profile Quick Clear + Class Summary PNG
+// Fixed [F1]: เพิ่ม openClassSummarySheet / closeClassSummarySheet / handleDownloadClassPng ครบ
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.4';
+import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.8';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 
 const ICON_SEARCH = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
 const ICON_SHARE = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`;
 const ICON_LINK = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+const ICON_IMG = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`;
 const ICON_DL = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
 const TAG_LABEL = { needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
 
@@ -16,7 +18,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
   const rep = {
     classId: '', weekNumber: 0, filter: 'all', searchQuery: '',
     reports: [], roomName: '', activePreviewReport: null, loadSeq: 0,
-    profileSeq: 0, activeProfileReport: null, profileData: null
+    profileSeq: 0, activeProfileReport: null, profileData: null, clsShowNames: true
   };
 
   function getActiveClasses() {
@@ -118,7 +120,8 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       <div class="section-toolbar" style="margin-bottom:10px;">
         <div class="search-wrap">${ICON_SEARCH}<input id="rep-search-input" type="search" class="form-input search-input" placeholder="ค้นหาชื่อเล่น หรือเลขที่..." value="${escapeHtml(rep.searchQuery)}" /></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" id="copy-parent-portal-btn" class="btn btn-secondary btn-sm">${ICON_LINK}<span>สรุปส่ง LINE</span></button>
+          <button type="button" id="open-cls-summary-btn" class="btn btn-primary btn-sm">${ICON_IMG}<span>รูปรวม LINE</span></button>
+          <button type="button" id="copy-parent-portal-btn" class="btn btn-secondary btn-sm">${ICON_LINK}<span>ข้อความ LINE</span></button>
           <button type="button" id="export-csv-btn" class="btn btn-secondary btn-sm">${ICON_DL}<span>CSV ปพ.5</span></button>
         </div>
       </div>
@@ -160,11 +163,11 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       lines.push(`🔎 ผู้ปกครองเช็กผลรายบุคคลด้วย "เลขประจำตัวนักเรียน" ได้ที่:\n${url}`);
       try { await copyTextSafe(lines.join('\n')); showToast('คัดลอกสรุปส่งเข้า LINE กลุ่มห้องแล้ว ✓'); } catch (_) { showToast('คัดลอกไม่สำเร็จ'); }
     });
+    on('open-cls-summary-btn', 'click', openClassSummarySheet);
     $('export-csv-btn').addEventListener('click', exportWeeklyCsv);
     renderStudentRowsOnly();
   }
 
-  // ---- Student Profile + Quick Clear (v2.6 — Zero Backend Changes) ----
   async function openStudentProfileSheet(report) {
     if (!state.activeTerm) return;
     rep.activeProfileReport = report;
@@ -273,9 +276,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
         </div>
       </div>
 
-      <div class="profile-sec-title">
-        <span>📌 งานค้าง / ทำไม่ครบทั้งเทอม (${pendingAsgs.length})</span>
-      </div>
+      <div class="profile-sec-title"><span>📌 งานค้าง / ทำไม่ครบทั้งเทอม (${pendingAsgs.length})</span></div>
       ${pendingAsgs.length === 0
         ? `<div class="alert alert-ok" style="margin-bottom:8px;">✅ ไม่มีงานค้างหรือทำไม่ครบในภาคเรียนนี้</div>`
         : pendingAsgs.map((item, idx) => `
@@ -342,7 +343,6 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
         btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
         return;
       }
-      // อัปเดตข้อมูลในหน่วยความจำทันที + ล้างแคชเช็กงานและรายงาน
       if (rep.profileData && rep.profileData.asgRes) {
         const subs = rep.profileData.asgRes.submissions || [];
         const found = subs.find((s) => s.assignment_id === asg.id && s.student_id === student.id);
@@ -360,6 +360,36 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       showToast(err && err.message ? err.message : 'เชื่อมต่อไม่สำเร็จ');
       btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
     }
+  }
+
+  function renderClassSummaryPreview() {
+    const mount = $('cls-summary-mount');
+    if (!mount) return;
+    mount.innerHTML = renderClassSummaryCardHtml(rep.reports, rep.roomName, rep.weekNumber, CONFIG, { showNames: rep.clsShowNames });
+    document.querySelectorAll('[data-cls-privacy]').forEach((b) => {
+      b.classList.toggle('active', (b.dataset.clsPrivacy === 'names') === rep.clsShowNames);
+    });
+  }
+  function openClassSummarySheet() {
+    if (rep.reports.length === 0) return showToast('ยังไม่มีข้อมูลนักเรียนในห้องนี้');
+    const sheet = $('class-summary-sheet'); if (!sheet) return;
+    renderClassSummaryPreview();
+    sheet.classList.remove('hidden');
+  }
+  function closeClassSummarySheet() {
+    const sheet = $('class-summary-sheet'); if (sheet) sheet.classList.add('hidden');
+  }
+  async function handleDownloadClassPng() {
+    const cardEl = $('cls-summary-mount') && $('cls-summary-mount').querySelector('.png-card');
+    if (!cardEl) return;
+    const btn = $('download-cls-png-btn'), prev = btn.textContent;
+    btn.disabled = true; btn.textContent = 'กำลังสร้างรูปรวม PNG...';
+    try {
+      const outcome = await exportElementToPng(cardEl, `MathPulse_Summary_${rep.roomName}_W${rep.weekNumber}.png`);
+      if (outcome === 'shared') showToast('แชร์รูปรวมทั้งห้องเรียบร้อยแล้ว ✓');
+      else if (outcome === 'downloaded') showToast('บันทึกรูปรวมทั้งห้องเรียบร้อย พร้อมส่งเข้า LINE ✓');
+    } catch (err) { showToast(err.message); }
+    finally { btn.disabled = false; btn.textContent = prev; }
   }
 
   function openCardPreviewSheet(report) { rep.activePreviewReport = report; $('card-preview-mount').innerHTML = renderWeeklyCardHtml(report, CONFIG); $('card-preview-sheet').classList.remove('hidden'); }
@@ -395,10 +425,18 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
     on('card-preview-sheet', 'click', (e) => { if (e.target === $('card-preview-sheet')) closeCardPreviewSheet(); });
     on('close-profile-sheet-btn', 'click', closeStudentProfileSheet);
     on('student-profile-sheet', 'click', (e) => { if (e.target === $('student-profile-sheet')) closeStudentProfileSheet(); });
+    on('close-cls-summary-btn', 'click', closeClassSummarySheet);
+    on('class-summary-sheet', 'click', (e) => { if (e.target === $('class-summary-sheet')) closeClassSummarySheet(); });
+    on('download-cls-png-btn', 'click', handleDownloadClassPng);
+    document.querySelectorAll('[data-cls-privacy]').forEach((btn) => btn.addEventListener('click', () => {
+      rep.clsShowNames = btn.dataset.clsPrivacy === 'names';
+      renderClassSummaryPreview();
+    }));
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const cs = $('card-preview-sheet'); if (cs && !cs.classList.contains('hidden')) closeCardPreviewSheet();
       const ps = $('student-profile-sheet'); if (ps && !ps.classList.contains('hidden')) closeStudentProfileSheet();
+      const clsS = $('class-summary-sheet'); if (clsS && !clsS.classList.contains('hidden')) closeClassSummarySheet();
     });
     on('download-png-btn', 'click', handleDownloadPng);
   }

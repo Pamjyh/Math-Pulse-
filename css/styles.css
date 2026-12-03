@@ -586,3 +586,15 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.35; font-weight: 700; text-wrap: bala
 .profile-item:last-child { margin-bottom: 0; }
 .btn-clear-ok { background: var(--st-done-bg); color: var(--st-done-fg); border: 1px solid var(--st-done-bd); min-height: 38px; padding: 6px 12px; font-size: 0.82rem; white-space: nowrap; }
 .btn-clear-ok:active:not(:disabled) { transform: scale(0.96); }
+
+/* Whole-Class Weekly Summary PNG Card (v2.8) */
+.cls-png-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.cls-png-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 9px; background: #F8FAFC; border: 1px solid #E2E8F0; font-size: 0.8rem; }
+.cls-png-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cls-png-seat { font-weight: 700; color: #4338CA; background: #EEF2FF; border-radius: 6px; padding: 1px 5px; font-size: 0.74rem; flex-shrink: 0; }
+.cls-png-name { font-weight: 600; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cls-png-st { font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+.cls-st-ok { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+.cls-st-wait { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+.cls-st-none { background: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
+.cls-png-foot { font-size: 0.76rem; color: #475569; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px; text-align: center; }

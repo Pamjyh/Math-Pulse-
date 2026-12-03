@@ -4,8 +4,8 @@
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.4';
 import { createDailyController } from './daily.js?v=2.4';
-import { createExamsController } from './exams.js?v=2.4';
-import { createReportsController } from './reports.js?v=2.6.1';
+import { createExamsController } from './exams.js?v=2.8';
+import { createReportsController } from './reports.js?v=2.8';
 
 const state = {
   activeTerm: null, currentWeek: 1, classes: [], students: [],

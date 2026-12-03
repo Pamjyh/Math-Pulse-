@@ -5,7 +5,7 @@ import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
-export function createExamsController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError }) {
+export function createExamsController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction }) {
   const ex = { classId: '', subTab: 'queue', exams: [], attempts: [], retakeQueue: [], currentExamId: '', activeRetakeItem: null, saving: false, loadSeq: 0 };
 
   function getActiveClasses() {
@@ -144,7 +144,10 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           <label class="form-label" for="exam-select">เลือกรายการสอบ</label>
           <select id="exam-select" class="form-select">${ex.exams.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === currentExam.id ? 'selected' : ''}>[ส.${escapeHtml(item.week_number)}] ${escapeHtml(item.title)} — เต็ม ${escapeHtml(item.max_score)} (ผ่าน ${escapeHtml(item.pass_percent)}%)</option>`).join('')}</select>
         </div>
-        <p class="muted" style="margin:0; font-size:0.85rem;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <p class="muted" style="margin:0; font-size:0.85rem;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
+          <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">ลบข้อสอบ</button>
+        </div>
       </div>
       <div class="card" style="padding:0; overflow:hidden;"><div id="exam-score-rows">
         ${students.map((st) => {
@@ -156,6 +159,24 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       <button type="button" id="save-initial-scores-btn" class="btn btn-primary btn-block">บันทึกคะแนนสอบทั้งหมด (${students.length} คน)</button>`;
 
     $('exam-select').addEventListener('change', (e) => { ex.currentExamId = e.target.value; renderScoreEntry(); });
+    on('delete-exam-btn', 'click', async () => {
+      const delBtn = $('delete-exam-btn');
+      if (!delBtn || delBtn.disabled || ex.saving) return;
+      if (!(await confirmAction('ลบรายการสอบนี้?', `ต้องการลบ "${currentExam.title}" และคะแนนสอบ/รอบแก้ทั้งหมดของข้อสอบชุดนี้ใช่หรือไม่?`))) return;
+      delBtn.disabled = true;
+      try {
+        const res = await apiCall('delete_exam', { exam_id: currentExam.id });
+        if (!res.ok) { showToast(res.error || 'ลบข้อสอบไม่สำเร็จ'); delBtn.disabled = false; return; }
+        clearCacheByPrefix('ex_'); clearCacheByPrefix('rep_');
+        ex.currentExamId = '';
+        showToast('ลบรายการสอบเรียบร้อยแล้ว ✓');
+        await loadExamsAndQueue();
+        prefetchBadgeCount();
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'เชื่อมต่อไม่สำเร็จ');
+        delBtn.disabled = false;
+      }
+    });
     container.querySelectorAll('[data-score-input]').forEach((inp) => inp.addEventListener('input', () => {
       const badgeEl = container.querySelector(`[data-live-badge="${inp.dataset.scoreInput}"]`);
       if (badgeEl) badgeEl.innerHTML = computeLiveBadge(inp.value, false, maxScore, passPct);

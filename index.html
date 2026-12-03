@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2.6" />
+  <link rel="stylesheet" href="css/styles.css?v=2.8" />
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
 <body>
@@ -309,6 +309,21 @@
     </div>
   </div>
 
+  <div id="class-summary-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cls-summary-heading">
+    <div class="sheet-box">
+      <div class="card-header">
+        <h3 id="cls-summary-heading">รูปสรุปส่งงานทั้งห้อง (ส่ง LINE)</h3>
+        <button id="close-cls-summary-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <div class="subtab-bar" style="margin-bottom:12px;">
+        <button type="button" class="subtab-btn active" data-cls-privacy="names">แสดงชื่อเล่น</button>
+        <button type="button" class="subtab-btn" data-cls-privacy="seat">เฉพาะเลขที่ (ส่วนตัว)</button>
+      </div>
+      <div id="cls-summary-mount" style="margin-bottom:14px;"></div>
+      <button id="download-cls-png-btn" type="button" class="btn btn-primary btn-block">แชร์รูปรวมเข้า LINE / บันทึก PNG</button>
+    </div>
+  </div>
+
   <div id="card-preview-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="card-preview-heading">
     <div class="sheet-box">
       <div class="card-header">
@@ -332,6 +347,6 @@
   </div>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/teacher.js?v=2.6.1"></script>
+  <script type="module" src="js/teacher.js?v=2.8"></script>
 </body>
 </html>

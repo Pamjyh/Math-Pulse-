@@ -1,5 +1,6 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.0 Premium Weekly PNG Card (แก้บั๊กสถานะสอบ + ซ่อนจุดเด่นเมื่อไม่มีงาน)
+// MathPulse ป.4-6 — v2.8.1 Weekly PNG Card + Whole-Class Summary PNG Card
+// Fixed [F2]: แสดงป้าย "ลา/ขาด" แทน "ยังไม่มีงาน" เมื่อเด็กขาดทุกชิ้นในสัปดาห์ที่มีงาน
 // ============================================================================
 
 function esc(str) {
@@ -28,7 +29,6 @@ export function renderWeeklyCardHtml(report, config) {
   const hasAnyAssignments = Number(sum.total_countable || 0) > 0;
   const hasAnyExamData = examsThisWeek.length > 0 || pendingRetakes.length > 0 || retakesPassed.length > 0 || Number(sum.total_exams_in_term || 0) > 0;
 
-  // แก้บั๊กสถานะข้อสอบ: ถ้ายังไม่มีการสอบเลย ห้ามขึ้น "ผ่านครบ"
   let examStatusVal = 'ยังไม่มีการสอบ';
   let examStatusColor = '#64748B';
   let examStatusSub = 'รอการสอบตามแผนการสอน';
@@ -153,4 +153,53 @@ export async function exportElementToPng(element, filename) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   return 'downloaded';
+}
+
+export function renderClassSummaryCardHtml(reports, roomName, weekNumber, config, { showNames = true } = {}) {
+  const list = Array.isArray(reports) ? reports : [];
+  const total = list.length;
+  const maxWork = Math.max(0, ...list.map((r) => Number((r.summary && r.summary.total_countable) || 0)));
+  const doneAllCount = list.filter((r) => {
+    const s = r.summary || {};
+    return Number(s.total_countable || 0) > 0 && Number(s.done_count || 0) === Number(s.total_countable || 0);
+  }).length;
+  const firstTerm = (list[0] && list[0].term) || {};
+  const weekRange = firstTerm.week_start
+    ? `${formatThaiShortDate(firstTerm.week_start)} – ${formatThaiShortDate(firstTerm.school_week_end || firstTerm.week_end)}`
+    : '';
+
+  const rowsHtml = list.map((r) => {
+    const st = r.student || {};
+    const sum = r.summary || {};
+    const hasWork = Number(sum.total_countable || 0) > 0;
+    const isAllAbsent = maxWork > 0 && !hasWork && (r.assignments || []).length > 0;
+    const pendingCnt = (r.assignments || []).filter((a) => a.status === 'missing' || a.status === 'incomplete').length;
+    let badge = isAllAbsent
+      ? `<span class="cls-png-st cls-st-none">ลา/ขาด</span>`
+      : `<span class="cls-png-st cls-st-none">ยังไม่มีงาน</span>`;
+    if (hasWork) {
+      badge = pendingCnt === 0
+        ? `<span class="cls-png-st cls-st-ok">✓ ครบ</span>`
+        : `<span class="cls-png-st cls-st-wait tabular">รอส่ง ${pendingCnt}</span>`;
+    }
+    const label = showNames ? esc(st.nickname) : `เลขที่ ${esc(st.seat_no)}`;
+    return `<div class="cls-png-row"><div class="cls-png-left"><span class="cls-png-seat tabular">${String(st.seat_no).padStart(2, '0')}</span><span class="cls-png-name">${label}</span></div>${badge}</div>`;
+  }).join('');
+
+  return `
+    <div class="png-card" style="line-height:1.5;">
+      <div class="png-card-banner" style="padding:14px 16px;">
+        <div>
+          <div class="png-brand">${esc(config.APP_NAME)} · ${esc(config.SCHOOL_NAME)}</div>
+          <div class="png-stu-name" style="font-size:1.12rem;">สรุปการส่งงาน ห้อง ${esc(roomName)}</div>
+          <div class="png-stu-meta tabular">สัปดาห์ที่ ${esc(weekNumber)}${weekRange ? ' · ' + esc(weekRange) : ''}${maxWork > 0 ? ` · งาน ${maxWork} ชิ้น` : ''}</div>
+        </div>
+        <div class="png-week-pill tabular">${maxWork > 0 ? `ส่งครบ ${doneAllCount}/${total} คน` : `${total} คน`}</div>
+      </div>
+      <div class="png-card-body" style="padding:12px 14px;">
+        <div class="cls-png-grid">${rowsHtml}</div>
+        <div class="cls-png-foot">ผู้ปกครองเช็กชื่องานที่ค้างและผลสอบรายบุคคลได้จากลิงก์ผู้ปกครองด้วย "เลขประจำตัวนักเรียน" ครับ</div>
+      </div>
+    </div>
+  `;
 }
