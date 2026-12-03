@@ -1,10 +1,11 @@
 // ============================================================================
 // MathPulse ป.4-6 — Stage 5: Classroom TV Positive Board Controller (16:9)
 // ============================================================================
-import { CONFIG } from './config.js?v=2.2';
-import { apiCall, getToken } from './api.js?v=2.2';
+import { CONFIG } from './config.js?v=2.4';
+import { apiCall, getToken } from './api.js?v=2.4';
 
 const $ = (id) => document.getElementById(id);
+const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
 const tv = {
   activeTerm: null,
@@ -139,16 +140,16 @@ async function loadBoard() {
 }
 
 function init() {
-  $('tv-class-select').addEventListener('change', (e) => {
+  on('tv-class-select', 'change', (e) => {
     tv.classId = e.target.value;
     loadBoard();
   });
-  $('tv-week-select').addEventListener('change', (e) => {
+  on('tv-week-select', 'change', (e) => {
     tv.weekNumber = Number(e.target.value);
     loadBoard();
   });
-  $('tv-refresh-btn').addEventListener('click', loadBoard);
-  $('tv-fullscreen-btn').addEventListener('click', () => {
+  on('tv-refresh-btn', 'click', loadBoard);
+  on('tv-fullscreen-btn', 'click', () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
     } else {

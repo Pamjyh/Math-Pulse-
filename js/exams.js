@@ -1,12 +1,12 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Exams & Retake Queue (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
 // ============================================================================
-import { apiCall, clearCacheByPrefix } from './api.js?v=2.2';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
-export function createExamsController({ state, $, escapeHtml, localTodayIso, showToast, showGlobalError }) {
-  const ex = { classId: '', subTab: 'queue', exams: [], attempts: [], retakeQueue: [], currentExamId: '', activeRetakeItem: null, saving: false };
+export function createExamsController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError }) {
+  const ex = { classId: '', subTab: 'queue', exams: [], attempts: [], retakeQueue: [], currentExamId: '', activeRetakeItem: null, saving: false, loadSeq: 0 };
 
   function getActiveClasses() {
     const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
@@ -41,17 +41,30 @@ export function createExamsController({ state, $, escapeHtml, localTodayIso, sho
     if (!state.activeTerm) { $('exams-content').innerHTML = `<div class="empty-state">ยังไม่ได้ตั้งค่าภาคเรียน</div>`; return; }
     if (!ex.classId) { $('exams-content').innerHTML = `<div class="empty-state">ยังไม่มีห้องเรียนที่เปิดใช้งาน</div>`; return; }
 
-    $('exams-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
-    try {
-      const res = await apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: ex.classId });
-      if (!res.ok) return showGlobalError(res.error || 'โหลดข้อมูลสอบไม่สำเร็จ');
-      ex.exams = res.exams || []; ex.attempts = res.attempts || []; ex.retakeQueue = res.retake_queue || [];
+    const seq = ++ex.loadSeq, cacheKey = `ex_${state.activeTerm.id}_${ex.classId}`, cached = getCachedData(cacheKey);
+    const applyRes = (data) => {
+      ex.exams = data.exams || []; ex.attempts = data.attempts || []; ex.retakeQueue = data.retake_queue || [];
       if (ex.exams.length > 0 && !ex.exams.some((item) => item.id === ex.currentExamId)) ex.currentExamId = ex.exams[0].id;
       updateQueueBadges(); renderSubTabs(); renderExamsBody();
+    };
+    const prevSig = cached ? JSON.stringify({ e: cached.exams, a: cached.attempts, q: cached.retake_queue }) : '';
+    if (cached) applyRes(cached);
+    else $('exams-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
+
+    try {
+      const res = await apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: ex.classId });
+      if (seq !== ex.loadSeq) return;
+      if (!res.ok) return showGlobalError(res.error || 'โหลดข้อมูลสอบไม่สำเร็จ');
+      setCachedData(cacheKey, res);
+      const nextSig = JSON.stringify({ e: res.exams, a: res.attempts, q: res.retake_queue });
+      if (!cached || prevSig !== nextSig) applyRes(res);
     } catch (err) {
-      showGlobalError(err.message);
-      $('exams-content').innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ <br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" id="exams-retry-btn">ลองใหม่</button></div>`;
-      const rb = $('exams-retry-btn'); if (rb) rb.addEventListener('click', loadExamsAndQueue);
+      if (seq !== ex.loadSeq) return;
+      if (!cached) {
+        showGlobalError(err.message);
+        $('exams-content').innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ <br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" id="exams-retry-btn">ลองใหม่</button></div>`;
+        const rb = $('exams-retry-btn'); if (rb) rb.addEventListener('click', loadExamsAndQueue);
+      }
     }
   }
 
@@ -102,7 +115,7 @@ export function createExamsController({ state, $, escapeHtml, localTodayIso, sho
     try {
       const res = await apiCall('save_exam_attempts', { exam_id: item.exam_id, mode: 'retake', attempts: [{ student_id: item.student_id, score, is_absent: false, note }] });
       if (!res.ok) return showGlobalError(res.error || 'บันทึกคะแนนแก้ไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); // ล้างแคชหน้ารายงาน [F4]
+      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชหน้ารายงาน [F4]
       const passed = ((score / item.max_score) * 100) >= item.pass_percent;
       closeRetakeSheet();
       showToast(passed ? `เยี่ยมมาก! ${item.nickname} แก้ข้อสอบผ่านแล้ว ✓` : `บันทึกคะแนนรอบแก้ของ ${item.nickname} แล้ว`);
@@ -185,7 +198,7 @@ export function createExamsController({ state, $, escapeHtml, localTodayIso, sho
     try {
       const res = await apiCall('save_exam_attempts', { exam_id: currentExam.id, mode: 'initial', attempts });
       if (!res.ok) return showGlobalError(res.error || 'บันทึกคะแนนไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); // ล้างแคชหน้ารายงาน [F4]
+      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชหน้ารายงาน [F4]
       showToast(`บันทึกคะแนนสอบ ${attempts.length} คนเรียบร้อยแล้ว ✓`);
       await loadExamsAndQueue();
     } catch (err) { showGlobalError(err.message); }
@@ -205,7 +218,7 @@ export function createExamsController({ state, $, escapeHtml, localTodayIso, sho
     try {
       const res = await apiCall('create_exam', { class_id: ex.classId, title: $('new-exam-title').value.trim(), topic: $('new-exam-topic').value.trim(), exam_date: $('new-exam-date').value, max_score: Number($('new-exam-max').value), pass_percent: Number($('new-exam-pass').value || 50) });
       if (!res.ok) return showGlobalError(res.error || 'สร้างข้อสอบไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); // ล้างแคชรายงาน [F4]
+      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชรายงาน [F4]
       ex.currentExamId = res.exam.id; ex.subTab = 'scores'; closeNewExamSheet();
       showToast('สร้างรายการสอบเรียบร้อยแล้ว ✓'); await loadExamsAndQueue();
     } catch (err) { showGlobalError(err.message); }
@@ -213,17 +226,18 @@ export function createExamsController({ state, $, escapeHtml, localTodayIso, sho
   }
 
   function bindEvents() {
-    $('new-exam-btn').addEventListener('click', openNewExamSheet);
-    $('close-exam-sheet-btn').addEventListener('click', closeNewExamSheet);
-    $('new-exam-sheet').addEventListener('click', (e) => { if (e.target === $('new-exam-sheet')) closeNewExamSheet(); });
-    $('new-exam-form').addEventListener('submit', handleCreateExamSubmit);
-    $('close-retake-sheet-btn').addEventListener('click', closeRetakeSheet);
-    $('retake-sheet').addEventListener('click', (e) => { if (e.target === $('retake-sheet')) closeRetakeSheet(); });
-    $('retake-form').addEventListener('submit', handleRetakeSubmit);
+    on('new-exam-btn', 'click', openNewExamSheet);
+    on('close-exam-sheet-btn', 'click', closeNewExamSheet);
+    on('new-exam-sheet', 'click', (e) => { if (e.target === $('new-exam-sheet')) closeNewExamSheet(); });
+    on('new-exam-form', 'submit', handleCreateExamSubmit);
+    on('close-retake-sheet-btn', 'click', closeRetakeSheet);
+    on('retake-sheet', 'click', (e) => { if (e.target === $('retake-sheet')) closeRetakeSheet(); });
+    on('retake-form', 'submit', handleRetakeSubmit);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (!$('new-exam-sheet').classList.contains('hidden')) closeNewExamSheet();
-      if (!$('retake-sheet').classList.contains('hidden')) closeRetakeSheet();
+      const ns = $('new-exam-sheet'), rs = $('retake-sheet');
+      if (ns && !ns.classList.contains('hidden')) closeNewExamSheet();
+      if (rs && !rs.classList.contains('hidden')) closeRetakeSheet();
     });
     document.querySelectorAll('[data-exam-subtab]').forEach((btn) => btn.addEventListener('click', () => { ex.subTab = btn.dataset.examSubtab; renderSubTabs(); renderExamsBody(); }));
   }

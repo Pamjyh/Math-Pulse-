@@ -1,11 +1,11 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Teacher Controller (Fixed [F1]: Auto-refresh on fresh sync)
 // ============================================================================
-import { CONFIG } from './config.js?v=2.2';
-import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.2';
-import { createDailyController } from './daily.js?v=2.2';
-import { createExamsController } from './exams.js?v=2.2';
-import { createReportsController } from './reports.js?v=2.2';
+import { CONFIG } from './config.js?v=2.4';
+import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.4';
+import { createDailyController } from './daily.js?v=2.4';
+import { createExamsController } from './exams.js?v=2.4';
+import { createReportsController } from './reports.js?v=2.6.1';
 
 const state = {
   activeTerm: null, currentWeek: 1, classes: [], students: [],
@@ -62,7 +62,8 @@ function confirmAction(title, message) {
   });
 }
 
-const sharedCtx = { state, $, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError, confirmAction };
+const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+const sharedCtx = { state, $, on, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError, confirmAction };
 const dailyCtrl = createDailyController(sharedCtx);
 const examsCtrl = createExamsController(sharedCtx);
 const reportsCtrl = createReportsController(sharedCtx);
@@ -97,7 +98,7 @@ async function loadBootstrap(forceFresh = false) {
 
   try {
     const res = await apiCall('get_bootstrap');
-    if (!res.ok) return showGlobalError(res.error || 'โหลดข้อมูลไม่สำเร็จ');
+    if (!res.ok) { showGlobalError(res.error || 'โหลดข้อมูลไม่สำเร็จ'); return false; }
     setCachedData('bootstrap', res);
     const nextSig = JSON.stringify({ t: res.active_term, s: res.students });
     applyBootstrap(res, !cached);
@@ -107,8 +108,10 @@ async function loadBootstrap(forceFresh = false) {
       else if (state.activeTab === 'exams') examsCtrl.refresh();
       else if (state.activeTab === 'reports') reportsCtrl.refresh();
     }
+    return true;
   } catch (err) {
     if (!cached) { showGlobalError(err.message); $('header-week-badge').textContent = 'เชื่อมต่อไม่ได้'; }
+    return false;
   }
 }
 
@@ -123,6 +126,22 @@ async function handleLoginSubmit(e) {
     showAppShell(); await loadBootstrap(true); showToast('เข้าสู่ระบบครูเรียบร้อยแล้ว ✓');
   } catch (err) { errEl.textContent = err.message; errEl.classList.remove('hidden'); }
   finally { btn.disabled = false; btn.textContent = 'เข้าสู่ระบบครู'; }
+}
+
+async function handleManualSync() {
+  const btn = $('sync-btn');
+  if (btn && btn.disabled) return;
+  if (state.activeTab === 'daily' && !(await dailyCtrl.guardUnsaved())) return;
+  if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
+  try {
+    clearAppCache();
+    const ok = await loadBootstrap(true);
+    if (ok) showToast('ซิงก์ข้อมูลล่าสุดแล้ว ✓');
+  } catch (err) {
+    showToast(err && err.message ? err.message : 'ซิงก์ไม่สำเร็จ');
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+  }
 }
 
 async function handleLogout() {
@@ -312,14 +331,13 @@ async function switchTab(tabName, skipGuard = false) {
   else if (tabName === 'reports') reportsCtrl.refresh();
 }
 
-const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-
 function init() {
   // ป้องกัน DOM mismatch ทำให้ปุ่มทั้งหน้าตายเงียบ [F2]
   try {
     const sub = $('login-school-sub');
     if (sub) sub.textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;
     on('login-form', 'submit', handleLoginSubmit);
+    on('sync-btn', 'click', handleManualSync);
     on('logout-btn', 'click', handleLogout);
     on('term-form', 'submit', handleSaveTerm);
     on('preview-import-btn', 'click', handlePreviewImport);

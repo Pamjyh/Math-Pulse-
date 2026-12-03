@@ -1,18 +1,23 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.1 Compact Reports (Fixed [F3]: In-place Filter ไม่พับคีย์บอร์ด iOS)
+// MathPulse ป.4-6 — v2.6 Compact Reports + Student Profile & Quick Clear
 // ============================================================================
-import { CONFIG } from './config.js?v=2.2';
-import { apiCall, getCachedData, setCachedData } from './api.js?v=2.2';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.2';
-import { downloadCsv } from './csv-utils.js?v=2.2';
+import { CONFIG } from './config.js?v=2.4';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
+import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.4';
+import { downloadCsv } from './csv-utils.js?v=2.4';
 
 const ICON_SEARCH = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
 const ICON_SHARE = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`;
 const ICON_LINK = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
 const ICON_DL = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+const TAG_LABEL = { needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
 
-export function createReportsController({ state, $, escapeHtml, copyTextSafe, showToast, showGlobalError }) {
-  const rep = { classId: '', weekNumber: 0, filter: 'all', searchQuery: '', reports: [], roomName: '', activePreviewReport: null, loadSeq: 0 };
+export function createReportsController({ state, $, on, escapeHtml, copyTextSafe, showToast, showGlobalError }) {
+  const rep = {
+    classId: '', weekNumber: 0, filter: 'all', searchQuery: '',
+    reports: [], roomName: '', activePreviewReport: null, loadSeq: 0,
+    profileSeq: 0, activeProfileReport: null, profileData: null
+  };
 
   function getActiveClasses() {
     const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
@@ -40,6 +45,7 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
     if (!rep.classId) { $('reports-content').innerHTML = `<div class="empty-state">ยังไม่มีห้องเรียนที่เปิดใช้งาน</div>`; return; }
 
     const seq = ++rep.loadSeq, cacheKey = `rep_${state.activeTerm.id}_${rep.classId}_w${rep.weekNumber}`, cached = getCachedData(cacheKey);
+    const prevSig = cached ? JSON.stringify(cached.reports || []) : '';
     if (cached) { rep.reports = cached.reports || []; rep.roomName = cached.room_name || ''; renderReportsBody(); }
     else $('reports-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
 
@@ -48,8 +54,9 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
       if (seq !== rep.loadSeq) return;
       if (!res.ok) return showGlobalError(res.error || 'โหลดรายงานรายสัปดาห์ไม่สำเร็จ');
       setCachedData(cacheKey, res);
+      const nextSig = JSON.stringify(res.reports || []);
       rep.reports = res.reports || []; rep.roomName = res.room_name || '';
-      renderReportsBody();
+      if (!cached || prevSig !== nextSig) renderReportsBody();
     } catch (err) {
       if (seq !== rep.loadSeq) return;
       if (!cached) {
@@ -82,11 +89,16 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
       const workPill = hasWork
         ? `<span class="cnt-pill ${missingCount === 0 ? 'st-done' : 'st-inc'} tabular">${sum.done_count}/${sum.total_countable} (${sum.completion_rate}%)</span>`
         : `<span class="cnt-pill st-abs">ยังไม่มีงาน</span>`;
-      return `<div class="rep-row"><div class="rep-row-left"><span class="rep-seat-circle tabular">${String(st.seat_no).padStart(2, '0')}</span><div class="rep-info"><div class="rep-name">${escapeHtml(st.nickname)} <span class="muted" style="font-weight:400; font-size:0.8rem;">${escapeHtml(st.full_name)}</span></div><div class="rep-badges">${workPill}${pendingCount > 0 ? `<span class="cnt-pill st-miss tabular">รอแก้ ${pendingCount}</span>` : ''}${(r.retakes_passed_this_week || []).length > 0 ? `<span class="cnt-pill st-done">แก้ผ่าน 🎉</span>` : ''}</div></div></div><button type="button" class="btn btn-primary btn-sm" data-preview-card="${escapeHtml(st.id)}" aria-label="ดูการ์ดของ ${escapeHtml(st.nickname)}">${ICON_SHARE}<span>การ์ด</span></button></div>`;
+      return `<div class="rep-row"><button type="button" class="rep-row-main" data-open-profile="${escapeHtml(st.id)}" aria-label="ดูโปรไฟล์และเคลียร์งานค้างของ ${escapeHtml(st.nickname)}"><span class="rep-seat-circle tabular">${String(st.seat_no).padStart(2, '0')}</span><div class="rep-info"><div class="rep-name">${escapeHtml(st.nickname)} <span class="muted" style="font-weight:400; font-size:0.8rem;">${escapeHtml(st.full_name)}</span></div><div class="rep-badges">${workPill}${pendingCount > 0 ? `<span class="cnt-pill st-miss tabular">รอแก้ ${pendingCount}</span>` : ''}${(r.retakes_passed_this_week || []).length > 0 ? `<span class="cnt-pill st-done">แก้ผ่าน 🎉</span>` : ''}</div></div></button><button type="button" class="btn btn-primary btn-sm" data-preview-card="${escapeHtml(st.id)}" aria-label="ดูการ์ดของ ${escapeHtml(st.nickname)}">${ICON_SHARE}<span>การ์ด</span></button></div>`;
     }).join('');
 
+    grid.querySelectorAll('[data-open-profile]').forEach((btn) => btn.addEventListener('click', () => {
+      const found = rep.reports.find((r) => r.student.id === btn.dataset.openProfile);
+      if (found) openStudentProfileSheet(found);
+    }));
     grid.querySelectorAll('[data-preview-card]').forEach((btn) => btn.addEventListener('click', () => {
-      const found = rep.reports.find((r) => r.student.id === btn.dataset.previewCard); if (found) openCardPreviewSheet(found);
+      const found = rep.reports.find((r) => r.student.id === btn.dataset.previewCard);
+      if (found) openCardPreviewSheet(found);
     }));
   }
 
@@ -106,20 +118,22 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
       <div class="section-toolbar" style="margin-bottom:10px;">
         <div class="search-wrap">${ICON_SEARCH}<input id="rep-search-input" type="search" class="form-input search-input" placeholder="ค้นหาชื่อเล่น หรือเลขที่..." value="${escapeHtml(rep.searchQuery)}" /></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" id="copy-parent-portal-btn" class="btn btn-secondary btn-sm">${ICON_LINK}<span>ลิงก์ผู้ปกครอง</span></button>
+          <button type="button" id="copy-parent-portal-btn" class="btn btn-secondary btn-sm">${ICON_LINK}<span>สรุปส่ง LINE</span></button>
           <button type="button" id="export-csv-btn" class="btn btn-secondary btn-sm">${ICON_DL}<span>CSV ปพ.5</span></button>
         </div>
       </div>
-      <div class="pill-tabs" style="margin-bottom:10px;">
-        <button type="button" class="pill-btn ${rep.filter === 'all' ? 'active' : ''} tabular" data-rep-filter="all">ทุกคน (${totalStu})</button>
-        <button type="button" class="pill-btn ${rep.filter === 'urgent' ? 'active' : ''} tabular" data-rep-filter="urgent">ต้องตามด่วน (${urgentCount})</button>
-        <button type="button" class="pill-btn ${rep.filter === 'perfect' ? 'active' : ''} tabular" data-rep-filter="perfect">ส่งครบ (${perfectCount})</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="pill-tabs">
+          <button type="button" class="pill-btn ${rep.filter === 'all' ? 'active' : ''} tabular" data-rep-filter="all">ทุกคน (${totalStu})</button>
+          <button type="button" class="pill-btn ${rep.filter === 'urgent' ? 'active' : ''} tabular" data-rep-filter="urgent">ต้องตามด่วน (${urgentCount})</button>
+          <button type="button" class="pill-btn ${rep.filter === 'perfect' ? 'active' : ''} tabular" data-rep-filter="perfect">ส่งครบ (${perfectCount})</button>
+        </div>
+        <span class="muted" style="font-size:0.78rem;">แตะชื่อนักเรียนเพื่อดูประวัติและเคลียร์งานค้างทั้งเทอม</span>
       </div>
       <div id="report-student-grid" class="report-grid"></div>`;
 
     $('rep-search-input').addEventListener('input', (e) => { rep.searchQuery = e.target.value; renderStudentRowsOnly(); });
 
-    // อัปเดตเฉพาะปุ่มตัวกรองและรายการเด็ก ไม่ทำลายช่องค้นหา [F3]
     container.querySelectorAll('[data-rep-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         rep.filter = btn.dataset.repFilter;
@@ -130,11 +144,222 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
 
     $('copy-parent-portal-btn').addEventListener('click', async () => {
       const url = new URL(CONFIG.PARENT_PORTAL_FILENAME, window.location.href).href;
-      const msg = `📊 รายงานผลการเรียนวิชาคณิตศาสตร์ สัปดาห์ที่ ${rep.weekNumber} (ห้อง ${rep.roomName})\nผู้ปกครองเข้าดูผลของบุตรหลานด้วย "เลขประจำตัวนักเรียน" ได้ที่:\n${url}`;
-      try { await copyTextSafe(msg); showToast('คัดลอกลิงก์ส่งเข้า LINE กลุ่มห้องแล้ว ✓'); } catch (_) { showToast('คัดลอกไม่สำเร็จ'); }
+      const perfectNames = rep.reports.filter(isPerfect).map((r) => r.student.nickname);
+      const maxWork = Math.max(0, ...rep.reports.map((r) => Number((r.summary && r.summary.total_countable) || 0)));
+      const lines = [
+        `📊 สรุปผลวิชาคณิตศาสตร์ สัปดาห์ที่ ${rep.weekNumber} (ห้อง ${rep.roomName})`,
+        maxWork > 0
+          ? `สัปดาห์นี้มีงานทั้งหมด ${maxWork} ชิ้น · ภาพรวมห้องส่งงานเฉลี่ย ${avgRate}%`
+          : `อัปเดตสถานะประจำสัปดาห์ที่ ${rep.weekNumber}`
+      ];
+      if (perfectNames.length > 0) {
+        const shown = perfectNames.slice(0, 15).join(', ');
+        const more = perfectNames.length > 15 ? ` และอีก ${perfectNames.length - 15} คน` : '';
+        lines.push(`🌟 ชื่นชมคนเก่งส่งครบ 100% (${perfectNames.length} คน): ${shown}${more}`);
+      }
+      lines.push(`🔎 ผู้ปกครองเช็กผลรายบุคคลด้วย "เลขประจำตัวนักเรียน" ได้ที่:\n${url}`);
+      try { await copyTextSafe(lines.join('\n')); showToast('คัดลอกสรุปส่งเข้า LINE กลุ่มห้องแล้ว ✓'); } catch (_) { showToast('คัดลอกไม่สำเร็จ'); }
     });
     $('export-csv-btn').addEventListener('click', exportWeeklyCsv);
     renderStudentRowsOnly();
+  }
+
+  // ---- Student Profile + Quick Clear (v2.6 — Zero Backend Changes) ----
+  async function openStudentProfileSheet(report) {
+    if (!state.activeTerm) return;
+    rep.activeProfileReport = report;
+    const st = report.student;
+    const sheet = $('student-profile-sheet');
+    if (!sheet) return;
+    $('profile-sheet-title').textContent = `${st.nickname} (${st.full_name})`;
+    $('profile-sheet-sub').textContent = `ห้อง ${st.room_name} · เลขที่ ${st.seat_no} · รหัส ${st.student_code}`;
+    sheet.classList.remove('hidden');
+
+    const seq = ++rep.profileSeq;
+    const asgKey = `asg_${state.activeTerm.id}_${rep.classId}`;
+    const exKey = `ex_${state.activeTerm.id}_${rep.classId}`;
+    const cachedAsg = getCachedData(asgKey);
+    const cachedEx = getCachedData(exKey);
+
+    if (cachedAsg && cachedEx) {
+      rep.profileData = { asgRes: cachedAsg, exRes: cachedEx };
+      renderStudentProfileBody();
+    } else {
+      $('student-profile-body').innerHTML = `<div class="skeleton" style="min-height:160px;"></div>`;
+    }
+
+    try {
+      const [asgRes, exRes] = await Promise.all([
+        apiCall('get_assignments', { term_id: state.activeTerm.id, class_id: rep.classId }),
+        apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: rep.classId })
+      ]);
+      if (seq !== rep.profileSeq) return;
+      if (asgRes && asgRes.ok) setCachedData(asgKey, asgRes);
+      if (exRes && exRes.ok) setCachedData(exKey, exRes);
+      if (asgRes && asgRes.ok && exRes && exRes.ok) {
+        const prevSig = rep.profileData ? JSON.stringify(rep.profileData) : '';
+        const nextData = { asgRes, exRes };
+        if (!rep.profileData || prevSig !== JSON.stringify(nextData)) {
+          rep.profileData = nextData;
+          renderStudentProfileBody();
+        }
+      } else if (!rep.profileData) {
+        const errMsg = (asgRes && asgRes.error) || (exRes && exRes.error) || 'โหลดข้อมูลไม่สำเร็จ';
+        $('student-profile-body').innerHTML = `<div class="alert alert-error">${escapeHtml(errMsg)}</div>`;
+      }
+    } catch (err) {
+      if (seq !== rep.profileSeq) return;
+      if (!rep.profileData) {
+        $('student-profile-body').innerHTML = `<div class="alert alert-error">โหลดประวัติไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+  }
+
+  function closeStudentProfileSheet() {
+    ++rep.profileSeq;
+    const sheet = $('student-profile-sheet');
+    if (sheet) sheet.classList.add('hidden');
+    rep.activeProfileReport = null;
+    rep.profileData = null;
+  }
+
+  function renderStudentProfileBody() {
+    const body = $('student-profile-body');
+    if (!body || !rep.activeProfileReport || !rep.profileData) return;
+    const st = rep.activeProfileReport.student;
+    const assignments = (rep.profileData.asgRes && rep.profileData.asgRes.assignments) || [];
+    const allSubs = (rep.profileData.asgRes && rep.profileData.asgRes.submissions) || [];
+    const exams = (rep.profileData.exRes && rep.profileData.exRes.exams) || [];
+    const allAttempts = (rep.profileData.exRes && rep.profileData.exRes.attempts) || [];
+
+    const subByAsg = {};
+    allSubs.filter((s) => s.student_id === st.id).forEach((s) => { subByAsg[s.assignment_id] = s; });
+
+    let doneCount = 0, countable = 0;
+    const pendingAsgs = [], taggedAsgs = [];
+    assignments.forEach((a) => {
+      const sub = subByAsg[a.id];
+      const status = sub ? sub.status : 'done';
+      if (status !== 'absent') { countable++; if (status === 'done') doneCount++; }
+      if (status === 'missing' || status === 'incomplete') pendingAsgs.push({ asg: a, sub, status });
+      if (sub && sub.quick_tag && TAG_LABEL[sub.quick_tag]) taggedAsgs.push({ asg: a, tag: TAG_LABEL[sub.quick_tag], note: sub.note || '' });
+    });
+    const termRate = countable > 0 ? Math.round((doneCount / countable) * 100) : 0;
+
+    const stuAttempts = allAttempts.filter((a) => a.student_id === st.id);
+    const examRows = exams.map((ex) => {
+      const list = stuAttempts.filter((a) => a.exam_id === ex.id).sort((x, y) => Number(x.attempt_no) - Number(y.attempt_no));
+      const latest = list[list.length - 1] || null;
+      return { ex, latest };
+    });
+    const pendingExamCount = examRows.filter((x) => x.latest && (String(x.latest.is_absent) === 'true' || x.latest.is_absent === true || (String(x.latest.passed) !== 'true' && x.latest.passed !== true))).length;
+
+    body.innerHTML = `
+      <div class="profile-kpi-grid">
+        <div class="profile-kpi">
+          <div class="muted" style="font-size:0.74rem;">ส่งงานทั้งเทอม</div>
+          <strong class="tabular" style="font-size:1.15rem; color:var(--accent);">${countable > 0 ? `${termRate}%` : '–'}</strong>
+          <div class="muted tabular" style="font-size:0.72rem;">${doneCount}/${countable} ชิ้น</div>
+        </div>
+        <div class="profile-kpi">
+          <div class="muted" style="font-size:0.74rem;">งานค้าง/ไม่ครบ</div>
+          <strong class="tabular" style="font-size:1.15rem; color:${pendingAsgs.length > 0 ? 'var(--st-miss-fg)' : 'var(--st-done-fg)'};">${pendingAsgs.length} ชิ้น</strong>
+          <div class="muted" style="font-size:0.72rem;">เคลียร์ได้ทันที</div>
+        </div>
+        <div class="profile-kpi">
+          <div class="muted" style="font-size:0.74rem;">ข้อสอบรอแก้</div>
+          <strong class="tabular" style="font-size:1.15rem; color:${pendingExamCount > 0 ? 'var(--st-inc-fg)' : 'var(--st-done-fg)'};">${pendingExamCount} ชุด</strong>
+          <div class="muted tabular" style="font-size:0.72rem;">สอบแล้ว ${examRows.length} ชุด</div>
+        </div>
+      </div>
+
+      <div class="profile-sec-title">
+        <span>📌 งานค้าง / ทำไม่ครบทั้งเทอม (${pendingAsgs.length})</span>
+      </div>
+      ${pendingAsgs.length === 0
+        ? `<div class="alert alert-ok" style="margin-bottom:8px;">✅ ไม่มีงานค้างหรือทำไม่ครบในภาคเรียนนี้</div>`
+        : pendingAsgs.map((item, idx) => `
+          <div class="profile-item">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:0.9rem;">[ส.${escapeHtml(item.asg.week_number)}] ${escapeHtml(item.asg.title)}</div>
+              <div class="muted" style="font-size:0.78rem;">${item.asg.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'} · ${escapeHtml(item.asg.assigned_date)} · <span class="${item.status === 'missing' ? 'st-miss' : 'st-inc'}" style="padding:1px 6px; border-radius:999px; font-weight:600;">${item.status === 'missing' ? 'ไม่ส่ง' : 'ไม่ครบ'}</span></div>
+            </div>
+            <button type="button" class="btn btn-clear-ok" data-quick-clear="${idx}">ส่งแล้ว ✓</button>
+          </div>`).join('')}
+
+      <div class="profile-sec-title"><span>📝 ประวัติการสอบทั้งเทอม (${examRows.length})</span></div>
+      ${examRows.length === 0
+        ? `<p class="muted" style="margin:0 0 8px;">ยังไม่มีรายการสอบในห้องนี้</p>`
+        : examRows.map(({ ex, latest }) => {
+          let pill = `<span class="cnt-pill st-abs">ยังไม่ได้คีย์</span>`;
+          if (latest) {
+            const isAbs = String(latest.is_absent) === 'true' || latest.is_absent === true;
+            const passed = String(latest.passed) === 'true' || latest.passed === true;
+            if (isAbs) pill = `<span class="cnt-pill st-abs">ขาดสอบ</span>`;
+            else if (passed) pill = `<span class="cnt-pill st-done tabular">ผ่าน ${latest.score}/${ex.max_score} ✓</span>`;
+            else pill = `<span class="cnt-pill st-inc tabular">ได้ ${latest.score}/${ex.max_score} (รอแก้)</span>`;
+          }
+          return `<div class="profile-item"><div style="min-width:0; flex:1;"><div style="font-weight:600; font-size:0.9rem;">[ส.${escapeHtml(ex.week_number)}] ${escapeHtml(ex.title)}</div><div class="muted" style="font-size:0.78rem;">เรื่อง ${escapeHtml(ex.topic)}</div></div>${pill}</div>`;
+        }).join('')}
+
+      ${taggedAsgs.length > 0 ? `
+        <div class="profile-sec-title"><span>🏷️ แท็กการดูแลที่ครูติดไว้ (${taggedAsgs.length})</span></div>
+        ${taggedAsgs.slice(0, 6).map((t) => `<div class="profile-item"><div style="font-size:0.86rem;">[ส.${escapeHtml(t.asg.week_number)}] ${escapeHtml(t.asg.title)}${t.note ? ` — ${escapeHtml(t.note)}` : ''}</div><span class="cnt-pill st-inc">${escapeHtml(t.tag)}</span></div>`).join('')}
+      ` : ''}
+
+      <button type="button" id="profile-open-card-btn" class="btn btn-primary btn-block" style="margin-top:14px;">ดูการ์ดส่ง LINE (สัปดาห์ที่ ${escapeHtml(rep.weekNumber)})</button>
+    `;
+
+    body.querySelectorAll('[data-quick-clear]').forEach((btn) => btn.addEventListener('click', () => {
+      const item = pendingAsgs[Number(btn.dataset.quickClear)];
+      if (item) quickClearAssignment(btn, st, item.asg, item.sub);
+    }));
+    const cardBtn = $('profile-open-card-btn');
+    if (cardBtn) cardBtn.addEventListener('click', () => {
+      const targetReport = rep.reports.find((r) => r.student.id === st.id) || rep.activeProfileReport;
+      closeStudentProfileSheet();
+      if (targetReport) openCardPreviewSheet(targetReport);
+    });
+  }
+
+  async function quickClearAssignment(btn, student, asg, existingSub) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึก...';
+    try {
+      const subPayload = {
+        student_id: student.id,
+        status: 'done',
+        quick_tag: existingSub ? (existingSub.quick_tag || '') : '',
+        note: existingSub ? (existingSub.note || '') : ''
+      };
+      const res = await apiCall('save_assignment_and_submissions', {
+        assignment: { id: asg.id, title: asg.title, type: asg.type, topic: asg.topic || '', assigned_date: asg.assigned_date },
+        submissions: [subPayload]
+      });
+      if (!res.ok) {
+        showToast(res.error || 'บันทึกไม่สำเร็จ');
+        btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
+        return;
+      }
+      // อัปเดตข้อมูลในหน่วยความจำทันที + ล้างแคชเช็กงานและรายงาน
+      if (rep.profileData && rep.profileData.asgRes) {
+        const subs = rep.profileData.asgRes.submissions || [];
+        const found = subs.find((s) => s.assignment_id === asg.id && s.student_id === student.id);
+        if (found) found.status = 'done';
+        else subs.push(Object.assign({ assignment_id: asg.id }, subPayload));
+      }
+      if (rep.profileData && rep.profileData.asgRes && state.activeTerm) {
+        setCachedData(`asg_${state.activeTerm.id}_${rep.classId}`, rep.profileData.asgRes);
+      }
+      clearCacheByPrefix('rep_');
+      renderStudentProfileBody();
+      showToast(`เคลียร์ "${asg.title}" ของ${student.nickname} แล้ว ✓`);
+      loadWeeklyReports();
+    } catch (err) {
+      showToast(err && err.message ? err.message : 'เชื่อมต่อไม่สำเร็จ');
+      btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
+    }
   }
 
   function openCardPreviewSheet(report) { rep.activePreviewReport = report; $('card-preview-mount').innerHTML = renderWeeklyCardHtml(report, CONFIG); $('card-preview-sheet').classList.remove('hidden'); }
@@ -165,11 +390,17 @@ export function createReportsController({ state, $, escapeHtml, copyTextSafe, sh
   }
 
   function bindEvents() {
-    $('rep-week-select').addEventListener('change', (e) => { rep.weekNumber = Number(e.target.value); loadWeeklyReports(); });
-    $('close-card-sheet-btn').addEventListener('click', closeCardPreviewSheet);
-    $('card-preview-sheet').addEventListener('click', (e) => { if (e.target === $('card-preview-sheet')) closeCardPreviewSheet(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('card-preview-sheet').classList.contains('hidden')) closeCardPreviewSheet(); });
-    $('download-png-btn').addEventListener('click', handleDownloadPng);
+    on('rep-week-select', 'change', (e) => { rep.weekNumber = Number(e.target.value); loadWeeklyReports(); });
+    on('close-card-sheet-btn', 'click', closeCardPreviewSheet);
+    on('card-preview-sheet', 'click', (e) => { if (e.target === $('card-preview-sheet')) closeCardPreviewSheet(); });
+    on('close-profile-sheet-btn', 'click', closeStudentProfileSheet);
+    on('student-profile-sheet', 'click', (e) => { if (e.target === $('student-profile-sheet')) closeStudentProfileSheet(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const cs = $('card-preview-sheet'); if (cs && !cs.classList.contains('hidden')) closeCardPreviewSheet();
+      const ps = $('student-profile-sheet'); if (ps && !ps.classList.contains('hidden')) closeStudentProfileSheet();
+    });
+    on('download-png-btn', 'click', handleDownloadPng);
   }
 
   return { bindEvents, refresh: () => loadWeeklyReports() };

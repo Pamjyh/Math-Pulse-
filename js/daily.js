@@ -1,7 +1,7 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Daily Quick-Tap Grid (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.2';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
 
 const STATUS_CYCLE = ['done', 'incomplete', 'missing', 'absent'];
 const STATUS_META = {
@@ -13,7 +13,7 @@ const STATUS_META = {
 const TAG_CYCLE = ['', 'needs_foundation', 'needs_guidance', 'improved'];
 const TAG_LABEL = { '': '', needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
 
-export function createDailyController({ state, $, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction }) {
+export function createDailyController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction }) {
   const daily = { classId: '', assignments: [], submissionsByAsg: {}, currentAsgId: '', draftMap: {}, tagMode: false, isDirty: false, saving: false, loadSeq: 0 };
 
   function getActiveClasses() {
@@ -63,6 +63,7 @@ export function createDailyController({ state, $, escapeHtml, localTodayIso, sho
     if (!daily.classId) { $('daily-content').innerHTML = `<div class="empty-state">ยังไม่มีห้องเรียนที่เปิดใช้งาน</div>`; $('daily-save-bar').classList.add('hidden'); return; }
 
     const seq = ++daily.loadSeq, cacheKey = `asg_${state.activeTerm.id}_${daily.classId}`, cached = getCachedData(cacheKey);
+    const prevSig = cached ? JSON.stringify({ a: cached.assignments, s: cached.submissions }) : '';
     if (cached) applyAssignmentsResponse(cached);
     else $('daily-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
 
@@ -71,7 +72,9 @@ export function createDailyController({ state, $, escapeHtml, localTodayIso, sho
       if (seq !== daily.loadSeq) return;
       if (!res.ok) return showGlobalError(res.error || 'โหลดรายการงานไม่สำเร็จ');
       setCachedData(cacheKey, res);
-      if (!daily.isDirty) applyAssignmentsResponse(res);
+      const nextSig = JSON.stringify({ a: res.assignments, s: res.submissions });
+      // ข้ามการวาดซ้ำถ้าข้อมูลตรงกับ Cache เพื่อกันหน้าจอกระพริบ
+      if (!daily.isDirty && (!cached || prevSig !== nextSig)) applyAssignmentsResponse(res);
     } catch (err) {
       if (seq !== daily.loadSeq) return;
       if (!cached) {
@@ -222,12 +225,12 @@ export function createDailyController({ state, $, escapeHtml, localTodayIso, sho
   }
 
   function bindEvents() {
-    $('new-asg-btn').addEventListener('click', openNewAssignmentSheet);
-    $('close-asg-sheet-btn').addEventListener('click', closeNewAssignmentSheet);
-    $('new-asg-sheet').addEventListener('click', (e) => { if (e.target === $('new-asg-sheet')) closeNewAssignmentSheet(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('new-asg-sheet').classList.contains('hidden')) closeNewAssignmentSheet(); });
-    $('new-asg-form').addEventListener('submit', handleCreateAssignmentSubmit);
-    $('daily-save-btn').addEventListener('click', saveCurrentSubmissions);
+    on('new-asg-btn', 'click', openNewAssignmentSheet);
+    on('close-asg-sheet-btn', 'click', closeNewAssignmentSheet);
+    on('new-asg-sheet', 'click', (e) => { if (e.target === $('new-asg-sheet')) closeNewAssignmentSheet(); });
+    document.addEventListener('keydown', (e) => { const s = $('new-asg-sheet'); if (e.key === 'Escape' && s && !s.classList.contains('hidden')) closeNewAssignmentSheet(); });
+    on('new-asg-form', 'submit', handleCreateAssignmentSubmit);
+    on('daily-save-btn', 'click', saveCurrentSubmissions);
   }
 
   return { bindEvents, refresh: loadClassAssignments, guardUnsaved };

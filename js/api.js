@@ -1,7 +1,7 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 API Client + SWR Cache + Prefix Invalidation [F4]
 // ============================================================================
-import { CONFIG } from './config.js?v=2.2';
+import { CONFIG } from './config.js?v=2.4';
 
 const TOKEN_KEY = 'mp_teacher_token';
 const CACHE_PREFIX = 'mp_cache_v2_';

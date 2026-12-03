@@ -1,0 +1,23 @@
+{
+  "name": "ผลเรียนคณิต ป.4–6 (ผู้ปกครอง)",
+  "short_name": "ผลเรียนคณิต",
+  "description": "รายงานผลการเรียนวิชาคณิตศาสตร์ ป.4–6 สำหรับผู้ปกครอง",
+  "start_url": "./parent.html",
+  "display": "standalone",
+  "background_color": "#EEF2FA",
+  "theme_color": "#EEF2FA",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

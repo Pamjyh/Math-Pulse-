@@ -4,10 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MathPulse ป.4–6 — ระบบติดตามผลการเรียนคณิตศาสตร์</title>
+    <meta name="theme-color" content="#EEF2FA" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MathPulse" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2.2" />
+  <link rel="stylesheet" href="css/styles.css?v=2.6" />
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
 <body>
@@ -44,9 +51,12 @@
           <span id="header-week-badge" class="brand-badge tabular">กำลังโหลด...</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
+          <button id="sync-btn" type="button" class="btn btn-secondary btn-sm btn-icon" aria-label="ซิงก์ข้อมูลล่าสุด" title="ซิงก์ข้อมูลล่าสุด">
+            <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
           <a href="classroom.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" aria-label="เปิดบอร์ดทีวีหน้าห้องเรียน">
             <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            <span>จอทีวี</span>
+            <span class="hide-xs">จอทีวี</span>
           </a>
           <button id="logout-btn" type="button" class="btn btn-secondary btn-sm" aria-label="ออกจากระบบ">ออก</button>
         </div>
@@ -286,6 +296,19 @@
     </div>
   </div>
 
+  <div id="student-profile-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="profile-sheet-title">
+    <div class="sheet-box">
+      <div class="card-header">
+        <div>
+          <h3 id="profile-sheet-title">โปรไฟล์นักเรียน</h3>
+          <p id="profile-sheet-sub" class="muted" style="margin:2px 0 0; font-size:0.84rem;"></p>
+        </div>
+        <button id="close-profile-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <div id="student-profile-body"></div>
+    </div>
+  </div>
+
   <div id="card-preview-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="card-preview-heading">
     <div class="sheet-box">
       <div class="card-header">
@@ -309,6 +332,6 @@
   </div>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/teacher.js?v=2.2"></script>
+  <script type="module" src="js/teacher.js?v=2.6.1"></script>
 </body>
 </html>
