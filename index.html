@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MathPulse ป.4–6 — ระบบติดตามผลการเรียนคณิตศาสตร์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+</head>
+<body>
+  <section id="login-view" class="login-shell no-print">
+    <div class="login-card">
+      <h1 class="login-title">MathPulse ป.4–6</h1>
+      <p class="muted" id="login-school-sub">ระบบบันทึกและรายงานผลวิชาคณิตศาสตร์</p>
+      <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="teacher-password">รหัสผ่านครูผู้สอน</label>
+          <input id="teacher-password" type="password" class="form-input" placeholder="กรอกรหัสผ่านที่ตั้งไว้ใน Apps Script" autocomplete="current-password" required />
+        </div>
+        <button id="login-btn" type="submit" class="btn btn-primary btn-block">เข้าสู่ระบบครู</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="app-shell" class="hidden no-print">
+    <header class="app-header glass-bar">
+      <div class="header-inner">
+        <div class="brand-title">
+          <span>MathPulse</span>
+          <span id="header-week-badge" class="brand-badge tabular">กำลังโหลด...</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <a href="classroom.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;" aria-label="เปิดบอร์ดทีวีหน้าห้องเรียน">จอทีวีห้อง</a>
+          <button id="logout-btn" type="button" class="btn btn-secondary btn-sm" aria-label="ออกจากระบบ">ออก</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div id="global-error" class="alert alert-error hidden" role="alert"></div>
+
+      <section id="tab-daily" class="tab-panel">
+        <div class="section-toolbar">
+          <div id="daily-class-pills" class="pill-tabs"></div>
+          <button id="new-asg-btn" type="button" class="btn btn-primary btn-sm">+ งาน/การบ้านใหม่</button>
+        </div>
+        <div id="daily-content"></div>
+      </section>
+
+      <section id="tab-exams" class="tab-panel hidden">
+        <div class="section-toolbar">
+          <div id="exams-class-pills" class="pill-tabs"></div>
+          <button id="new-exam-btn" type="button" class="btn btn-primary btn-sm">+ สร้างข้อสอบ</button>
+        </div>
+        <div class="subtab-bar">
+          <button type="button" class="subtab-btn active" data-exam-subtab="queue">
+            <span>คิวรอแก้ข้อสอบ</span>
+            <span id="sub-retake-badge" class="cnt-pill st-miss hidden tabular">0</span>
+          </button>
+          <button type="button" class="subtab-btn" data-exam-subtab="scores">กรอกคะแนนสอบ</button>
+        </div>
+        <div id="exams-content"></div>
+      </section>
+
+      <section id="tab-reports" class="tab-panel hidden">
+        <div class="section-toolbar">
+          <div id="rep-class-pills" class="pill-tabs"></div>
+          <select id="rep-week-select" class="form-select" style="max-width:210px;" aria-label="เลือกสัปดาห์รายงาน"></select>
+        </div>
+        <div id="reports-content"></div>
+      </section>
+
+      <section id="tab-settings" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">1. ตั้งค่าภาคเรียนและสัปดาห์ปัจจุบัน</h2>
+            <span id="term-status-pill" class="brand-badge tabular">ยังไม่ตั้งค่า</span>
+          </div>
+          <form id="term-form">
+            <div class="form-group">
+              <label class="form-label" for="term-name">ชื่อภาคเรียน</label>
+              <input id="term-name" type="text" class="form-input" placeholder="เช่น ภาคเรียนที่ 2/2569" required />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="term-start">วันเริ่มภาคเรียน (วันจันทร์สัปดาห์ที่ 1)</label>
+                <input id="term-start" type="date" class="form-input" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="term-weeks">จำนวนสัปดาห์ทั้งเทอม</label>
+                <input id="term-weeks" type="number" inputmode="numeric" min="1" max="30" value="20" class="form-input tabular" required />
+              </div>
+            </div>
+            <button id="save-term-btn" type="submit" class="btn btn-primary">บันทึกภาคเรียน</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">2. ห้องเรียนที่เปิดใช้งาน</h2>
+            <span class="muted">แตะเพื่อสลับเปิด/ปิดนำร่อง</span>
+          </div>
+          <div id="pilot-class-grid" class="pilot-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">3. นำเข้ารายชื่อนักเรียนทั้งห้อง (พร้อมสุ่ม PIN 4 หลัก)</h2>
+          </div>
+          <p class="muted" style="margin-top:0;">
+            วางจาก Excel / Google Sheets (1 บรรทัดต่อ 1 คน):<br />
+            <code>เลขประจำตัว[Tab หรือ ,]เลขที่[Tab หรือ ,]ชื่อ-นามสกุล[Tab หรือ ,]ชื่อเล่น</code>
+          </p>
+          <div class="form-group">
+            <label class="form-label" for="import-class-select">เลือกห้องที่จะนำเข้า</label>
+            <select id="import-class-select" class="form-select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="import-textarea">วางรายชื่อนักเรียนที่นี่</label>
+            <textarea id="import-textarea" class="form-textarea" placeholder="0401	1	ด.ช.ต้นกล้า ใจดี	ต้นกล้า"></textarea>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <button id="preview-import-btn" type="button" class="btn btn-secondary">ตรวจสอบข้อมูลก่อนนำเข้า</button>
+            <button id="confirm-import-btn" type="button" class="btn btn-primary hidden">ยืนยันนำเข้าสู่ฐานข้อมูล</button>
+          </div>
+          <div id="import-preview-area" class="hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">4. รายชื่อนักเรียนและรหัส PIN ผู้ปกครอง</h2>
+            <button id="print-pins-btn" type="button" class="btn btn-secondary btn-sm">พิมพ์ใบแจ้ง PIN ห้องนี้</button>
+          </div>
+          <div id="student-class-pills" class="pill-tabs" style="margin-bottom:12px;"></div>
+          <div id="student-list-container"></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="daily-save-bar" class="sticky-save-bar hidden">
+      <div class="sticky-save-inner">
+        <div id="daily-counts" class="counts-row"></div>
+        <button id="daily-save-btn" type="button" class="btn btn-primary btn-sm">บันทึกเช็กงาน</button>
+      </div>
+    </div>
+
+    <nav class="bottom-nav glass-bar" aria-label="เมนูหลัก">
+      <div class="bottom-nav-inner">
+        <button type="button" class="nav-btn active" data-tab="daily" aria-label="เช็กงานรายวัน">
+          <span class="nav-icon" aria-hidden="true">✓</span>
+          <span>เช็กงาน</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="exams" aria-label="สอบและแก้ข้อสอบ">
+          <span class="nav-icon" aria-hidden="true">✎</span>
+          <span>สอบ/แก้</span>
+          <span id="nav-retake-badge" class="nav-badge hidden tabular">0</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="reports" aria-label="รายงานรายสัปดาห์">
+          <span class="nav-icon" aria-hidden="true">▤</span>
+          <span>รายงาน</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="settings" aria-label="ตั้งค่าและนักเรียน">
+          <span class="nav-icon" aria-hidden="true">⚙</span>
+          <span>ตั้งค่า</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <div id="new-asg-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="new-asg-heading">
+    <div class="sheet-box">
+      <div class="card-header">
+        <h3 id="new-asg-heading">สร้างงานในห้อง / การบ้านใหม่</h3>
+        <button id="close-asg-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <form id="new-asg-form">
+        <div class="form-group">
+          <label class="form-label" for="new-asg-title">ชื่อชิ้นงาน</label>
+          <input id="new-asg-title" type="text" class="form-input" placeholder="เช่น แบบฝึกหัด 4.2 บัญญัติไตรยางศ์" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="new-asg-type">ประเภท</label>
+            <select id="new-asg-type" class="form-select">
+              <option value="classwork">งานในห้องเรียน</option>
+              <option value="homework">การบ้าน</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="new-asg-date">วันที่สั่งงาน</label>
+            <input id="new-asg-date" type="date" class="form-input" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="new-asg-topic">บทเรียน / เรื่อง (ไม่บังคับ)</label>
+          <input id="new-asg-topic" type="text" class="form-input" placeholder="เช่น เศษส่วน, ทศนิยม, ร้อยละ" />
+        </div>
+        <button id="create-asg-submit-btn" type="submit" class="btn btn-primary btn-block">สร้างชิ้นงานและเริ่มเช็กทันที</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="new-exam-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="new-exam-heading">
+    <div class="sheet-box">
+      <div class="card-header">
+        <h3 id="new-exam-heading">สร้างรายการสอบใหม่</h3>
+        <button id="close-exam-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <form id="new-exam-form">
+        <div class="form-group">
+          <label class="form-label" for="new-exam-title">ชื่อข้อสอบ</label>
+          <input id="new-exam-title" type="text" class="form-input" placeholder="เช่น สอบย่อยบทที่ 4" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="new-exam-topic">เรื่อง / บทเรียน</label>
+          <input id="new-exam-topic" type="text" class="form-input" placeholder="เช่น บัญญัติไตรยางศ์" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="new-exam-max">คะแนนเต็ม</label>
+            <input id="new-exam-max" type="number" inputmode="decimal" step="0.5" min="1" value="10" class="form-input tabular" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="new-exam-pass">เกณฑ์ผ่าน (%)</label>
+            <input id="new-exam-pass" type="number" inputmode="numeric" min="1" max="100" value="50" class="form-input tabular" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="new-exam-date">วันที่สอบ</label>
+          <input id="new-exam-date" type="date" class="form-input" required />
+        </div>
+        <button id="create-exam-submit-btn" type="submit" class="btn btn-primary btn-block">สร้างข้อสอบและไปกรอกคะแนน</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="retake-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="retake-sheet-title">
+    <div class="sheet-box">
+      <div class="card-header">
+        <h3 id="retake-sheet-title">บันทึกคะแนนแก้ข้อสอบ</h3>
+        <button id="close-retake-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <p id="retake-sheet-sub" class="muted" style="margin-top:0;"></p>
+      <form id="retake-form">
+        <div class="form-group">
+          <label class="form-label" for="retake-score-input">คะแนนรอบแก้</label>
+          <input id="retake-score-input" type="number" inputmode="decimal" step="0.5" min="0" class="form-input tabular" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="retake-note-input">หมายเหตุ (ไม่บังคับ)</label>
+          <input id="retake-note-input" type="text" class="form-input" placeholder="เช่น อธิบายวิธีคิดผ่านแล้ว / ทำชุดคู่ขนานผ่าน" />
+        </div>
+        <button id="retake-submit-btn" type="submit" class="btn btn-primary btn-block">บันทึกผลแก้ข้อสอบ</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="card-preview-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="card-preview-heading">
+    <div class="sheet-box">
+      <div class="card-header">
+        <h3 id="card-preview-heading">การ์ดรายงานรายสัปดาห์ (พร้อมส่ง LINE)</h3>
+        <button id="close-card-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <div id="card-preview-mount" style="margin-bottom:14px;"></div>
+      <button id="download-png-btn" type="button" class="btn btn-primary btn-block">แชร์เข้า LINE / บันทึกรูป PNG</button>
+    </div>
+  </div>
+
+  <section id="print-pin-area" class="print-only"></section>
+
+  <div id="confirm-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-box">
+      <h3 id="confirm-title" style="margin-bottom:8px;">ยืนยันการทำรายการ</h3>
+      <p id="confirm-message" class="muted" style="margin:0;"></p>
+      <div class="modal-actions">
+        <button id="confirm-cancel-btn" type="button" class="btn btn-secondary btn-sm">ยกเลิก</button>
+        <button id="confirm-ok-btn" type="button" class="btn btn-danger btn-sm">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/teacher.js"></script>
+</body>
+</html>

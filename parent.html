@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>รายงานผลการเรียนคณิตศาสตร์สำหรับผู้ปกครอง — MathPulse ป.4–6</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+</head>
+<body>
+  <section id="parent-login-view" class="login-shell">
+    <div class="login-card">
+      <h1 class="login-title">รายงานผลการเรียนรายสัปดาห์</h1>
+      <p class="muted" id="parent-school-sub">วิชาคณิตศาสตร์ ป.4–6</p>
+      <div id="parent-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="parent-login-form">
+        <div class="form-group">
+          <label class="form-label" for="parent-code-input">เลขประจำตัวนักเรียน</label>
+          <input id="parent-code-input" type="text" inputmode="numeric" class="form-input tabular" placeholder="เช่น 0401" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="parent-pin-input">รหัส PIN 4 หลัก (จากคุณครู)</label>
+          <input id="parent-pin-input" type="password" inputmode="numeric" maxlength="4" class="form-input tabular" placeholder="ตัวเลข 4 หลัก" required />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; margin-bottom:16px; cursor:pointer; font-size:0.9rem;">
+          <input id="parent-remember-check" type="checkbox" style="width:18px; height:18px;" />
+          <span>จำรหัสไว้บนเครื่องนี้ (ครั้งหน้าเปิดดูได้ทันที)</span>
+        </label>
+        <button id="parent-submit-btn" type="submit" class="btn btn-primary btn-block">ดูรายงานผลการเรียน</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="parent-report-view" class="hidden">
+    <header class="app-header glass-bar">
+      <div class="header-inner">
+        <div class="brand-title"><span>รายงานผู้ปกครอง</span></div>
+        <button id="parent-logout-btn" type="button" class="btn btn-secondary btn-sm">เปลี่ยนนักเรียน</button>
+      </div>
+    </header>
+
+    <main class="app-main" style="padding-bottom:40px;">
+      <div id="parent-report-error" class="alert alert-error hidden" role="alert"></div>
+
+      <div class="section-toolbar">
+        <select id="parent-week-select" class="form-select" style="max-width:220px;" aria-label="เลือกสัปดาห์"></select>
+        <button id="parent-download-png-btn" type="button" class="btn btn-primary btn-sm">แชร์ / บันทึกรูปการ์ด</button>
+      </div>
+
+      <div id="parent-card-mount" style="margin-bottom:16px;"></div>
+
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:8px;">รายการงานในห้องและการบ้านสัปดาห์นี้</h2>
+        <div id="parent-assignments-list"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:8px;">ผลการสอบและการแก้ข้อสอบ</h2>
+        <div id="parent-exams-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="js/parent.js"></script>
+</body>
+</html>

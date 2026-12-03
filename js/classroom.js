@@ -1,0 +1,161 @@
+// ============================================================================
+// MathPulse ป.4-6 — Stage 5: Classroom TV Positive Board Controller (16:9)
+// ============================================================================
+import { CONFIG } from './config.js';
+import { apiCall, getToken } from './api.js';
+
+const $ = (id) => document.getElementById(id);
+
+const tv = {
+  activeTerm: null,
+  currentWeek: 1,
+  classes: [],
+  classId: '',
+  weekNumber: 1,
+  loadSeq: 0
+};
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showTvError(msg) {
+  const el = $('tv-error');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+async function bootTv() {
+  if (!getToken()) {
+    $('tv-auth-gate').classList.remove('hidden');
+    return;
+  }
+  $('tv-app').classList.remove('hidden');
+
+  try {
+    const res = await apiCall('get_bootstrap');
+    if (!res.ok) {
+      if (res.code === 'UNAUTHORIZED') {
+        $('tv-app').classList.add('hidden');
+        $('tv-auth-gate').classList.remove('hidden');
+        return;
+      }
+      return showTvError(res.error || 'โหลดข้อมูลไม่สำเร็จ');
+    }
+
+    tv.activeTerm = res.active_term;
+    tv.currentWeek = res.current_week || 1;
+    tv.weekNumber = tv.currentWeek;
+    const allClasses = res.classes || [];
+    const activeClasses = allClasses.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
+    tv.classes = activeClasses.length > 0 ? activeClasses : allClasses;
+    tv.classId = tv.classes.length > 0 ? tv.classes[0].id : '';
+
+    renderSelectors();
+    await loadBoard();
+  } catch (err) {
+    showTvError(err.message);
+  }
+}
+
+function renderSelectors() {
+  $('tv-class-select').innerHTML = tv.classes.map((c) => `
+    <option value="${escapeHtml(c.id)}" ${c.id === tv.classId ? 'selected' : ''}>ห้อง ${escapeHtml(c.room_name)}</option>
+  `).join('');
+
+  const totalWeeks = (tv.activeTerm && Number(tv.activeTerm.total_weeks)) || 20;
+  const opts = [];
+  for (let w = 1; w <= totalWeeks; w++) {
+    opts.push(`<option value="${w}" ${w === tv.weekNumber ? 'selected' : ''}>สัปดาห์ที่ ${w}${w === tv.currentWeek ? ' (ล่าสุด)' : ''}</option>`);
+  }
+  $('tv-week-select').innerHTML = opts.join('');
+}
+
+async function loadBoard() {
+  showTvError('');
+  if (!tv.activeTerm || !tv.classId) return;
+  const seq = ++tv.loadSeq;
+  $('tv-sub').textContent = 'กำลังอัปเดตบอร์ด...';
+
+  try {
+    const res = await apiCall('get_weekly_class_report', {
+      class_id: tv.classId,
+      week_number: tv.weekNumber
+    });
+    if (seq !== tv.loadSeq) return;
+    if (!res.ok) return showTvError(res.error || 'โหลดข้อมูลบอร์ดไม่สำเร็จ');
+
+    const reports = res.reports || [];
+    const total = reports.length;
+    const avgRate = total > 0
+      ? Math.round((reports.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / total) * 10) / 10
+      : 0;
+
+    // คัดเฉพาะ 3 กลุ่มด้านบวก (ไม่แสดงชื่อคนติดแดงหน้าห้อง)
+    const perfectList = reports.filter((r) => r.summary.total_countable > 0 && r.summary.done_count === r.summary.total_countable);
+    const improvedList = reports.filter((r) => r.summary.prev_week_rate !== null && r.summary.prev_week_rate !== undefined && r.summary.completion_rate > r.summary.prev_week_rate);
+    const retakeList = reports.filter((r) => (r.retakes_passed_this_week || []).length > 0);
+
+    $('tv-heading').textContent = `ห้อง ${res.room_name} · สัปดาห์ที่ ${tv.weekNumber} (${CONFIG.SCHOOL_NAME})`;
+    $('tv-sub').textContent = `${tv.activeTerm.name} · นักเรียนทั้งหมด ${total} คน`;
+
+    $('tv-rate-big').textContent = `${avgRate}%`;
+    $('tv-progress-fill').style.width = `${Math.min(100, Math.max(0, avgRate))}%`;
+    $('tv-progress-bar').setAttribute('aria-valuenow', String(avgRate));
+
+    $('tv-perfect-count').textContent = `${perfectList.length} คน`;
+    $('tv-retake-count').textContent = `${retakeList.length} คน`;
+
+    $('col-perfect-badge').textContent = `${perfectList.length} คน`;
+    $('col-improved-badge').textContent = `${improvedList.length} คน`;
+    $('col-retake-badge').textContent = `${retakeList.length} คน`;
+
+    $('col-perfect-list').innerHTML = perfectList.length > 0
+      ? perfectList.map((r) => `<span class="tv-chip tv-chip-green tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)}</span>`).join('')
+      : `<div class="tv-empty">มาร่วมกันส่งงานให้ครบ 100% เพื่อขึ้นบอร์ดสัปดาห์นี้กันนะครับ!</div>`;
+
+    $('col-improved-list').innerHTML = improvedList.length > 0
+      ? improvedList.map((r) => {
+          const gain = Math.round((r.summary.completion_rate - r.summary.prev_week_rate) * 10) / 10;
+          return `<span class="tv-chip tv-chip-blue tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)} (+${gain}%)</span>`;
+        }).join('')
+      : `<div class="tv-empty">สัปดาห์หน้าใครส่งงานเพิ่มขึ้นจากสัปดาห์นี้ ชื่อจะมาขึ้นช่องนี้ทันที!</div>`;
+
+    $('col-retake-list').innerHTML = retakeList.length > 0
+      ? retakeList.map((r) => {
+          const topic = r.retakes_passed_this_week[0].topic;
+          return `<span class="tv-chip tv-chip-gold tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)} · ${escapeHtml(topic)}</span>`;
+        }).join('')
+      : `<div class="tv-empty">ใครแก้ข้อสอบผ่านสัปดาห์นี้ ชื่อจะขึ้นบอร์ดเกียรติยศช่องนี้ทันทีครับ!</div>`;
+  } catch (err) {
+    if (seq !== tv.loadSeq) return;
+    showTvError(err.message);
+  }
+}
+
+function init() {
+  $('tv-class-select').addEventListener('change', (e) => {
+    tv.classId = e.target.value;
+    loadBoard();
+  });
+  $('tv-week-select').addEventListener('change', (e) => {
+    tv.weekNumber = Number(e.target.value);
+    loadBoard();
+  });
+  $('tv-refresh-btn').addEventListener('click', loadBoard);
+  $('tv-fullscreen-btn').addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  });
+  bootTv();
+}
+
+init();
