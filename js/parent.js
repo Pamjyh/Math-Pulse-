@@ -1,9 +1,9 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.0 Parent Portal (เลขประจำตัวนักเรียนอย่างเดียว + SWR Cache)
 // ============================================================================
-import { CONFIG } from './config.js';
-import { apiCall, getCachedData, setCachedData } from './api.js';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js';
+import { CONFIG } from './config.js?v=2.2';
+import { apiCall, getCachedData, setCachedData } from './api.js?v=2.2';
+import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.2';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);

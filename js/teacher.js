@@ -1,11 +1,11 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Teacher Controller (Fixed [F1]: Auto-refresh on fresh sync)
 // ============================================================================
-import { CONFIG } from './config.js';
-import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js';
-import { createDailyController } from './daily.js';
-import { createExamsController } from './exams.js';
-import { createReportsController } from './reports.js';
+import { CONFIG } from './config.js?v=2.2';
+import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.2';
+import { createDailyController } from './daily.js?v=2.2';
+import { createExamsController } from './exams.js?v=2.2';
+import { createReportsController } from './reports.js?v=2.2';
 
 const state = {
   activeTerm: null, currentWeek: 1, classes: [], students: [],
@@ -312,28 +312,39 @@ async function switchTab(tabName, skipGuard = false) {
   else if (tabName === 'reports') reportsCtrl.refresh();
 }
 
+const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+
 function init() {
-  $('login-school-sub').textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;
-  $('login-form').addEventListener('submit', handleLoginSubmit);
-  $('logout-btn').addEventListener('click', handleLogout);
-  $('term-form').addEventListener('submit', handleSaveTerm);
-  $('preview-import-btn').addEventListener('click', handlePreviewImport);
-  $('confirm-import-btn').addEventListener('click', handleConfirmImport);
-  $('add-single-stu-btn').addEventListener('click', () => openStudentSheet(null));
-  $('close-stu-sheet-btn').addEventListener('click', closeStudentSheet);
-  $('student-edit-sheet').addEventListener('click', (e) => { if (e.target === $('student-edit-sheet')) closeStudentSheet(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('student-edit-sheet').classList.contains('hidden')) closeStudentSheet(); });
-  $('student-edit-form').addEventListener('submit', handleStudentEditSubmit);
+  // ป้องกัน DOM mismatch ทำให้ปุ่มทั้งหน้าตายเงียบ [F2]
+  try {
+    const sub = $('login-school-sub');
+    if (sub) sub.textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;
+    on('login-form', 'submit', handleLoginSubmit);
+    on('logout-btn', 'click', handleLogout);
+    on('term-form', 'submit', handleSaveTerm);
+    on('preview-import-btn', 'click', handlePreviewImport);
+    on('confirm-import-btn', 'click', handleConfirmImport);
+    on('add-single-stu-btn', 'click', () => openStudentSheet(null));
+    on('close-stu-sheet-btn', 'click', closeStudentSheet);
+    on('student-edit-sheet', 'click', (e) => { if (e.target === $('student-edit-sheet')) closeStudentSheet(); });
+    document.addEventListener('keydown', (e) => {
+      const sheet = $('student-edit-sheet');
+      if (e.key === 'Escape' && sheet && !sheet.classList.contains('hidden')) closeStudentSheet();
+    });
+    on('student-edit-form', 'submit', handleStudentEditSubmit);
 
-  dailyCtrl.bindEvents();
-  examsCtrl.bindEvents();
-  reportsCtrl.bindEvents();
+    dailyCtrl.bindEvents();
+    examsCtrl.bindEvents();
+    reportsCtrl.bindEvents();
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-  window.addEventListener('mp:unauthorized', () => { showLoginView(); showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่'); });
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    window.addEventListener('mp:unauthorized', () => { showLoginView(); showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่'); });
 
-  if (getToken()) { showAppShell(); loadBootstrap(); }
-  else showLoginView();
+    if (getToken()) { showAppShell(); loadBootstrap(); }
+    else showLoginView();
+  } catch (err) {
+    showGlobalError(`ระบบเริ่มต้นไม่สมบูรณ์ กรุณารีเฟรชหน้าเว็บ (${err && err.message ? err.message : err})`);
+  }
 }
 
 init();

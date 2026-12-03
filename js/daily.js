@@ -1,7 +1,7 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Daily Quick-Tap Grid (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.2';
 
 const STATUS_CYCLE = ['done', 'incomplete', 'missing', 'absent'];
 const STATUS_META = {
