@@ -13,22 +13,26 @@
 <body>
   <section id="parent-login-view" class="login-shell">
     <div class="login-card">
-      <h1 class="login-title">รายงานผลการเรียนรายสัปดาห์</h1>
-      <p class="muted" id="parent-school-sub">วิชาคณิตศาสตร์ ป.4–6</p>
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+        <span class="brand-logo-mark" aria-hidden="true">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        </span>
+        <div>
+          <h1 class="login-title" style="margin:0; font-size:1.25rem;">รายงานผลการเรียนรายสัปดาห์</h1>
+          <p class="muted" id="parent-school-sub" style="margin:0;">วิชาคณิตศาสตร์ ป.4–6</p>
+        </div>
+      </div>
+
       <div id="parent-error" class="alert alert-error hidden" role="alert"></div>
 
       <form id="parent-login-form">
         <div class="form-group">
-          <label class="form-label" for="parent-code-input">เลขประจำตัวนักเรียน</label>
+          <label class="form-label" for="parent-code-input">กรอกเลขประจำตัวนักเรียน</label>
           <input id="parent-code-input" type="text" inputmode="numeric" class="form-input tabular" placeholder="เช่น 0401" required />
         </div>
-        <div class="form-group">
-          <label class="form-label" for="parent-pin-input">รหัส PIN 4 หลัก (จากคุณครู)</label>
-          <input id="parent-pin-input" type="password" inputmode="numeric" maxlength="4" class="form-input tabular" placeholder="ตัวเลข 4 หลัก" required />
-        </div>
         <label style="display:flex; align-items:center; gap:8px; margin-bottom:16px; cursor:pointer; font-size:0.9rem;">
-          <input id="parent-remember-check" type="checkbox" style="width:18px; height:18px;" />
-          <span>จำรหัสไว้บนเครื่องนี้ (ครั้งหน้าเปิดดูได้ทันที)</span>
+          <input id="parent-remember-check" type="checkbox" style="width:18px; height:18px;" checked />
+          <span>จำเลขประจำตัวไว้บนเครื่องนี้ (ครั้งหน้าเปิดดูได้ทันที)</span>
         </label>
         <button id="parent-submit-btn" type="submit" class="btn btn-primary btn-block">ดูรายงานผลการเรียน</button>
       </form>
@@ -38,7 +42,12 @@
   <div id="parent-report-view" class="hidden">
     <header class="app-header glass-bar">
       <div class="header-inner">
-        <div class="brand-title"><span>รายงานผู้ปกครอง</span></div>
+        <div class="brand-title">
+          <span class="brand-logo-mark" aria-hidden="true">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          </span>
+          <span>รายงานผู้ปกครอง</span>
+        </div>
         <button id="parent-logout-btn" type="button" class="btn btn-secondary btn-sm">เปลี่ยนนักเรียน</button>
       </div>
     </header>

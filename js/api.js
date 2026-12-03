@@ -1,37 +1,42 @@
 // ============================================================================
-// MathPulse ป.4-6 — CORS-Safe Google Apps Script API Client (Fixed [F3])
+// MathPulse ป.4-6 — v2.1 API Client + SWR Cache + Prefix Invalidation [F4]
 // ============================================================================
 import { CONFIG } from './config.js';
 
 const TOKEN_KEY = 'mp_teacher_token';
+const CACHE_PREFIX = 'mp_cache_v2_';
 const REQUEST_TIMEOUT_MS = 20000;
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+export function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
+export function setToken(token) { if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY); }
+export function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+
+export function getCachedData(key) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.data) return null;
+    if (Date.now() - parsed.ts > 30 * 60 * 1000) return null;
+    return parsed.data;
+  } catch (_) { return null; }
 }
 
-export function setToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-  }
+export function setCachedData(key, data) {
+  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data })); } catch (_) { /* ignore */ }
 }
 
-export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
+export function clearCacheByPrefix(subPrefix) {
+  try {
+    const full = CACHE_PREFIX + subPrefix;
+    Object.keys(localStorage).forEach((k) => { if (k.startsWith(full)) localStorage.removeItem(k); });
+  } catch (_) { /* ignore */ }
 }
 
-/**
- * ส่งคำขอแบบ text/plain เพื่อเลี่ยง CORS Preflight (OPTIONS) + Timeout 20 วินาที [F3]
- */
+export function clearAppCache() { clearCacheByPrefix(''); }
+
 export async function apiCall(action, payload = {}, { requireAuth = true } = {}) {
-  const body = {
-    action,
-    payload,
-    token: requireAuth ? getToken() : ''
-  };
-
+  const body = { action, payload, token: requireAuth ? getToken() : '' };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
 
@@ -45,29 +50,19 @@ export async function apiCall(action, payload = {}, { requireAuth = true } = {})
       signal: ctrl.signal
     });
   } catch (err) {
-    if (err && err.name === 'AbortError') {
-      throw new Error('การเชื่อมต่อหมดเวลา (เกิน 20 วินาที) กรุณาตรวจสอบสัญญาณแล้วลองใหม่');
-    }
+    if (err && err.name === 'AbortError') throw new Error('การเชื่อมต่อหมดเวลา (เกิน 20 วินาที) กรุณาลองใหม่');
     throw new Error('เชื่อมต่ออินเทอร์เน็ตไม่ได้ กรุณาตรวจสอบสัญญาณแล้วลองใหม่');
   } finally {
     clearTimeout(timer);
   }
 
-  if (!res.ok) {
-    throw new Error(`เซิร์ฟเวอร์ตอบกลับผิดพลาด (HTTP ${res.status})`);
-  }
-
+  if (!res.ok) throw new Error(`เซิร์ฟเวอร์ตอบกลับผิดพลาด (HTTP ${res.status})`);
   let data;
-  try {
-    data = await res.json();
-  } catch (err) {
-    throw new Error('รูปแบบข้อมูลจาก Apps Script ไม่ถูกต้อง (กรุณาตรวจสิทธิ์ Deploy เป็น "ทุกคน")');
-  }
+  try { data = await res.json(); } catch (_) { throw new Error('รูปแบบข้อมูลจาก Apps Script ไม่ถูกต้อง'); }
 
   if (data && data.code === 'UNAUTHORIZED') {
-    clearToken();
+    clearToken(); clearAppCache();
     window.dispatchEvent(new CustomEvent('mp:unauthorized'));
   }
-
   return data;
 }
