@@ -2,7 +2,7 @@
 // MathPulse ป.4-6 — v2.9 Compact Reports + Profile Quick Clear + Class Summary PNG
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
 import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.10';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 
@@ -53,7 +53,15 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
     try {
       const res = await apiCall('get_weekly_class_report', { class_id: rep.classId, week_number: rep.weekNumber });
       if (seq !== rep.loadSeq) return;
-      if (!res.ok) return showGlobalError(res.error || 'โหลดรายงานรายสัปดาห์ไม่สำเร็จ');
+      if (!res.ok) {
+        const msg = res.error || 'โหลดรายงานรายสัปดาห์ไม่สำเร็จ';
+        showGlobalError(msg);
+        if (!cached) {
+          $('reports-content').innerHTML = `<div class="empty-state">${escapeHtml(msg)}<br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" id="rep-retry-btn">ลองใหม่</button></div>`;
+          const rb = $('rep-retry-btn'); if (rb) rb.addEventListener('click', loadWeeklyReports);
+        }
+        return;
+      }
       setCachedData(cacheKey, res);
       const nextSig = JSON.stringify(res.reports || []);
       rep.reports = res.reports || []; rep.roomName = res.room_name || '';

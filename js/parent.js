@@ -2,7 +2,7 @@
 // MathPulse ป.4-6 — v2.9 Parent Portal (เลขประจำตัวนักเรียนอย่างเดียว + Zero-Blink SWR)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, setCachedData } from './api.js?v=2.4';
+import { apiCall, getCachedData, setCachedData } from './api.js?v=2.11';
 import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.10';
 
 const STORAGE_KEY = 'mp_parent_code_v2';

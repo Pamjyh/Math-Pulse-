@@ -1,7 +1,7 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.1 Exams & Retake Queue (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 

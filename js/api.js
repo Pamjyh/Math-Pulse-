@@ -5,7 +5,7 @@ import { CONFIG } from './config.js?v=2.4';
 
 const TOKEN_KEY = 'mp_teacher_token';
 const CACHE_PREFIX = 'mp_cache_v2_';
-const REQUEST_TIMEOUT_MS = 20000;
+const REQUEST_TIMEOUT_MS = 30000;
 
 export function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
 export function setToken(token) { if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY); }
@@ -50,7 +50,7 @@ export async function apiCall(action, payload = {}, { requireAuth = true } = {})
       signal: ctrl.signal
     });
   } catch (err) {
-    if (err && err.name === 'AbortError') throw new Error('การเชื่อมต่อหมดเวลา (เกิน 20 วินาที) กรุณาลองใหม่');
+    if (err && err.name === 'AbortError') throw new Error('การเชื่อมต่อหมดเวลา (เกิน 30 วินาที) กรุณาลองใหม่');
     throw new Error('เชื่อมต่ออินเทอร์เน็ตไม่ได้ กรุณาตรวจสอบสัญญาณแล้วลองใหม่');
   } finally {
     clearTimeout(timer);

@@ -1,7 +1,7 @@
 // ============================================================================
 // MathPulse ป.4-6 — v2.10 Daily Quick-Tap Grid (Default: รอตรวจ + ปุ่มเช็กส่งครบทุกคน)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
+import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
 
 const STATUS_CYCLE = ['pending', 'done', 'incomplete', 'missing', 'absent'];
 const STATUS_META = {

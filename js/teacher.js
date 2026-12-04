@@ -2,10 +2,10 @@
 // MathPulse ป.4-6 — v2.9 Teacher Controller (Unified Cache-Busted Modules)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.4';
-import { createDailyController } from './daily.js?v=2.10';
-import { createExamsController } from './exams.js?v=2.8';
-import { createReportsController } from './reports.js?v=2.10';
+import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.11';
+import { createDailyController } from './daily.js?v=2.11';
+import { createExamsController } from './exams.js?v=2.11';
+import { createReportsController } from './reports.js?v=2.11';
 
 const state = {
   activeTerm: null, currentWeek: 1, classes: [], students: [],

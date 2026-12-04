@@ -2,7 +2,7 @@
 // MathPulse ป.4-6 — Stage 5: Classroom TV Positive Board Controller (16:9)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getToken } from './api.js?v=2.4';
+import { apiCall, getToken } from './api.js?v=2.11';
 
 const $ = (id) => document.getElementById(id);
 const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
