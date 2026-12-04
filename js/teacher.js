@@ -1,11 +1,11 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.1 Teacher Controller (Fixed [F1]: Auto-refresh on fresh sync)
+// MathPulse ป.4-6 — v2.9 Teacher Controller (Unified Cache-Busted Modules)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.4';
 import { createDailyController } from './daily.js?v=2.4';
 import { createExamsController } from './exams.js?v=2.8';
-import { createReportsController } from './reports.js?v=2.8';
+import { createReportsController } from './reports.js?v=2.9';
 
 const state = {
   activeTerm: null, currentWeek: 1, classes: [], students: [],
@@ -102,7 +102,6 @@ async function loadBootstrap(forceFresh = false) {
     setCachedData('bootstrap', res);
     const nextSig = JSON.stringify({ t: res.active_term, s: res.students });
     applyBootstrap(res, !cached);
-    // ถ้ารายชื่อเด็กหรือภาคเรียนเปลี่ยนจาก Cache ให้รีเฟรชแท็บที่เปิดอยู่ทันที [F1]
     if (cached && prevSig !== nextSig) {
       if (state.activeTab === 'daily') dailyCtrl.refresh();
       else if (state.activeTab === 'exams') examsCtrl.refresh();
@@ -332,7 +331,6 @@ async function switchTab(tabName, skipGuard = false) {
 }
 
 function init() {
-  // ป้องกัน DOM mismatch ทำให้ปุ่มทั้งหน้าตายเงียบ [F2]
   try {
     const sub = $('login-school-sub');
     if (sub) sub.textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;

@@ -2,32 +2,34 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>บอร์ดเป้าหมายและชื่นชมห้องเรียน — MathPulse ป.4–6</title>
+  <meta name="theme-color" content="#EEF2FA" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2.4" />
+  <link rel="stylesheet" href="css/styles.css?v=2.9" />
   <style>
     body { min-height: 100dvh; display: flex; flex-direction: column; }
     .tv-shell { max-width: 1360px; width: 100%; margin: 0 auto; padding: 20px 24px; flex: 1; display: flex; flex-direction: column; gap: 18px; }
-    .tv-topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: 16px; padding: 14px 20px; }
+    .tv-topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: rgba(255,255,255,0.84); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255,255,255,0.92); border-radius: 18px; padding: 14px 20px; box-shadow: var(--shadow-card); }
     .tv-title { font-size: 1.5rem; font-weight: 700; color: var(--ink-primary); }
     .tv-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .tv-goal-card { background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: 16px; padding: 20px 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: center; }
+    .tv-goal-card { background: rgba(255,255,255,0.88); border: 1px solid rgba(255,255,255,0.94); border-radius: 18px; padding: 20px 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: center; box-shadow: var(--shadow-card); }
     @media (max-width: 820px) { .tv-goal-card { grid-template-columns: 1fr; } }
     .progress-track { width: 100%; height: 26px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin-top: 10px; }
-    .progress-fill { height: 100%; background: linear-gradient(90deg, #1D4ED8, #15803D); border-radius: 999px; transition: width 400ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #4338CA, #10B981); border-radius: 999px; transition: width 400ms cubic-bezier(0.23, 1, 0.32, 1); }
     .tv-board-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; }
     @media (max-width: 960px) { .tv-board-grid { grid-template-columns: 1fr; } }
-    .tv-col { background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; }
+    .tv-col { background: rgba(255,255,255,0.88); border: 1px solid rgba(255,255,255,0.94); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; box-shadow: var(--shadow-card); }
     .tv-col-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 2px solid var(--border-subtle); }
     .tv-col-title { font-size: 1.2rem; font-weight: 700; }
     .tv-chip-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; }
     .tv-chip { padding: 8px 14px; border-radius: 12px; font-size: 1.05rem; font-weight: 700; border: 1.5px solid transparent; display: inline-flex; align-items: center; gap: 6px; }
-    .tv-chip-green { background: #DCFCE7; color: #15803D; border-color: #86EFAC; }
-    .tv-chip-blue  { background: #EFF6FF; color: #1D4ED8; border-color: #93C5FD; }
-    .tv-chip-gold  { background: #FEF3C7; color: #B45309; border-color: #FCD34D; }
+    .tv-chip-green { background: #ECFDF5; color: #047857; border-color: #6EE7B7; }
+    .tv-chip-blue  { background: #EEF2FF; color: #4338CA; border-color: #C7D2FE; }
+    .tv-chip-gold  { background: #FFFBEB; color: #B45309; border-color: #FCD34D; }
     .tv-empty { color: var(--ink-muted); font-size: 1rem; padding: 16px 0; }
   </style>
 </head>
@@ -57,7 +59,6 @@
 
     <div id="tv-error" class="alert alert-error hidden" role="alert"></div>
 
-    <!-- โซนบน 25%: แถบเป้าหมายรวมของห้อง -->
     <section class="tv-goal-card">
       <div>
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px;">
@@ -68,39 +69,36 @@
           <div id="tv-progress-fill" class="progress-fill" style="width:0%;"></div>
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; text-align:center;">
-        <div class="sum-box">
-          <div class="muted" style="font-size:0.88rem;">ส่งงานครบ 100%</div>
-          <strong id="tv-perfect-count" class="tabular" style="font-size:1.6rem; color:var(--st-done-fg);">0 คน</strong>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:center;">
+        <div class="card" style="margin:0; padding:12px;">
+          <div class="muted" style="font-size:0.85rem;">ส่งครบ 100%</div>
+          <strong id="tv-perfect-count" class="tabular" style="font-size:1.5rem; color:var(--st-done-fg);">0 คน</strong>
         </div>
-        <div class="sum-box">
-          <div class="muted" style="font-size:0.88rem;">แก้ข้อสอบผ่านสัปดาห์นี้</div>
-          <strong id="tv-retake-count" class="tabular" style="font-size:1.6rem; color:var(--st-inc-fg);">0 คน</strong>
+        <div class="card" style="margin:0; padding:12px;">
+          <div class="muted" style="font-size:0.85rem;">แก้ข้อสอบผ่าน</div>
+          <strong id="tv-retake-count" class="tabular" style="font-size:1.5rem; color:var(--st-inc-fg);">0 คน</strong>
         </div>
       </div>
     </section>
 
-    <!-- โซนล่าง 75%: บอร์ดชื่นชมด้านบวก 3 คอลัมน์ (ไม่โชว์ตารางประจานคนติดแดง) -->
     <section class="tv-board-grid">
       <div class="tv-col">
-        <div class="tv-col-head" style="border-color:#86EFAC;">
-          <span class="tv-col-title" style="color:#15803D;">🌟 ส่งงานครบ 100%</span>
+        <div class="tv-col-head">
+          <div class="tv-col-title" style="color:var(--st-done-fg);">🌟 ส่งงานครบ 100%</div>
           <span id="col-perfect-badge" class="cnt-pill st-done tabular">0 คน</span>
         </div>
         <div id="col-perfect-list" class="tv-chip-wrap"></div>
       </div>
-
       <div class="tv-col">
-        <div class="tv-col-head" style="border-color:#93C5FD;">
-          <span class="tv-col-title" style="color:#1D4ED8;">🚀 พัฒนาขึ้นจากสัปดาห์ก่อน</span>
-          <span id="col-improved-badge" class="cnt-pill tabular" style="background:#EFF6FF; color:#1D4ED8;">0 คน</span>
+        <div class="tv-col-head">
+          <div class="tv-col-title" style="color:var(--accent);">📈 พัฒนาการดีขึ้น</div>
+          <span id="col-improved-badge" class="cnt-pill st-done tabular" style="background:var(--accent-soft); color:var(--accent); border-color:#C7D2FE;">0 คน</span>
         </div>
         <div id="col-improved-list" class="tv-chip-wrap"></div>
       </div>
-
       <div class="tv-col">
-        <div class="tv-col-head" style="border-color:#FCD34D;">
-          <span class="tv-col-title" style="color:#B45309;">🏆 พิชิตแก้ข้อสอบผ่านแล้ว</span>
+        <div class="tv-col-head">
+          <div class="tv-col-title" style="color:var(--st-inc-fg);">🏆 แก้ข้อสอบผ่านแล้ว</div>
           <span id="col-retake-badge" class="cnt-pill st-inc tabular">0 คน</span>
         </div>
         <div id="col-retake-list" class="tv-chip-wrap"></div>

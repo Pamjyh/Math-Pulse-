@@ -1,9 +1,9 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.0 Parent Portal (เลขประจำตัวนักเรียนอย่างเดียว + SWR Cache)
+// MathPulse ป.4-6 — v2.9 Parent Portal (เลขประจำตัวนักเรียนอย่างเดียว + Zero-Blink SWR)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData } from './api.js?v=2.4';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.4';
+import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.9';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
@@ -76,7 +76,7 @@ async function fetchReport(code, weekNumber = null) {
     }
     return false;
   } finally {
-    if (!isReportOpen) { btn.disabled = false; btn.textContent = 'ดูรายงานผลการเรียน'; }
+    if (!isReportOpen && btn) { btn.disabled = false; btn.textContent = 'ดูรายงานผลการเรียน'; }
   }
 }
 
@@ -148,48 +148,48 @@ function renderParentDashboard(res) {
 
 function init() {
   try {
-  const sub = $('parent-school-sub');
-  if (sub) sub.textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;
+    const sub = $('parent-school-sub');
+    if (sub) sub.textContent = `${CONFIG.SCHOOL_NAME} · ${CONFIG.SUBJECT_NAME}`;
 
-  on('parent-login-form', 'submit', async (e) => {
-    e.preventDefault();
-    const code = $('parent-code-input').value.trim();
-    const remember = $('parent-remember-check').checked;
-    const ok = await fetchReport(code);
-    if (ok) {
-      if (remember) localStorage.setItem(STORAGE_KEY, code);
-      else localStorage.removeItem(STORAGE_KEY);
+    on('parent-login-form', 'submit', async (e) => {
+      e.preventDefault();
+      const code = $('parent-code-input').value.trim();
+      const remember = $('parent-remember-check').checked;
+      const ok = await fetchReport(code);
+      if (ok) {
+        if (remember) localStorage.setItem(STORAGE_KEY, code);
+        else localStorage.removeItem(STORAGE_KEY);
+      }
+    });
+
+    on('parent-week-select', 'change', (e) => fetchReport(pState.studentCode, Number(e.target.value)));
+
+    on('parent-download-png-btn', 'click', async () => {
+      const cardEl = $('parent-card-mount').querySelector('.png-card');
+      if (!cardEl || !pState.currentReport) return;
+      const btn = $('parent-download-png-btn'), prev = btn.textContent;
+      btn.disabled = true; btn.textContent = 'กำลังสร้างรูป...';
+      try {
+        const st = pState.currentReport.student, wk = pState.currentReport.term.target_week;
+        await exportElementToPng(cardEl, `MathPulse_${st.nickname}_Week${wk}.png`);
+      } catch (err) { showError(err.message); }
+      finally { btn.disabled = false; btn.textContent = prev; }
+    });
+
+    on('parent-logout-btn', 'click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      pState.studentCode = ''; pState.currentReport = null;
+      $('parent-code-input').value = '';
+      $('parent-report-view').classList.add('hidden');
+      $('parent-login-view').classList.remove('hidden');
+      showError('');
+    });
+
+    const savedCode = localStorage.getItem(STORAGE_KEY);
+    if (savedCode) {
+      const inp = $('parent-code-input'); if (inp) inp.value = savedCode;
+      fetchReport(savedCode);
     }
-  });
-
-  on('parent-week-select', 'change', (e) => fetchReport(pState.studentCode, Number(e.target.value)));
-
-  on('parent-download-png-btn', 'click', async () => {
-    const cardEl = $('parent-card-mount').querySelector('.png-card');
-    if (!cardEl || !pState.currentReport) return;
-    const btn = $('parent-download-png-btn'), prev = btn.textContent;
-    btn.disabled = true; btn.textContent = 'กำลังสร้างรูป...';
-    try {
-      const st = pState.currentReport.student, wk = pState.currentReport.term.target_week;
-      await exportElementToPng(cardEl, `MathPulse_${st.nickname}_Week${wk}.png`);
-    } catch (err) { showError(err.message); }
-    finally { btn.disabled = false; btn.textContent = prev; }
-  });
-
-  on('parent-logout-btn', 'click', () => {
-    localStorage.removeItem(STORAGE_KEY);
-    pState.studentCode = ''; pState.currentReport = null;
-    $('parent-code-input').value = '';
-    $('parent-report-view').classList.add('hidden');
-    $('parent-login-view').classList.remove('hidden');
-    showError('');
-  });
-
-  const savedCode = localStorage.getItem(STORAGE_KEY);
-  if (savedCode) {
-    const inp = $('parent-code-input'); if (inp) inp.value = savedCode;
-    fetchReport(savedCode);
-  }
   } catch (err) { showError(`ไม่สามารถเริ่มระบบได้ (${err && err.message ? err.message : err})`); }
 }
 

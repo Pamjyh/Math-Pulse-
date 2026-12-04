@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MathPulse ป.4–6 — ระบบติดตามผลการเรียนคณิตศาสตร์</title>
-    <meta name="theme-color" content="#EEF2FA" />
+  <meta name="theme-color" content="#EEF2FA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MathPulse" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2.8" />
+  <link rel="stylesheet" href="css/styles.css?v=2.9" />
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
 <body>
@@ -66,7 +66,6 @@
     <main class="app-main">
       <div id="global-error" class="alert alert-error hidden" role="alert"></div>
 
-      <!-- แท็บ 1: เช็กงานรายวัน -->
       <section id="tab-daily" class="tab-panel">
         <div class="section-toolbar">
           <div id="daily-class-pills" class="pill-tabs"></div>
@@ -75,7 +74,6 @@
         <div id="daily-content"></div>
       </section>
 
-      <!-- แท็บ 2: สอบและคิวรอแก้ข้อสอบ -->
       <section id="tab-exams" class="tab-panel hidden">
         <div class="section-toolbar">
           <div id="exams-class-pills" class="pill-tabs"></div>
@@ -91,7 +89,6 @@
         <div id="exams-content"></div>
       </section>
 
-      <!-- แท็บ 3: รายงานรายสัปดาห์ -->
       <section id="tab-reports" class="tab-panel hidden">
         <div class="section-toolbar">
           <div id="rep-class-pills" class="pill-tabs"></div>
@@ -100,7 +97,6 @@
         <div id="reports-content"></div>
       </section>
 
-      <!-- แท็บ 4: ตั้งค่า & จัดการนักเรียน -->
       <section id="tab-settings" class="tab-panel hidden">
         <div class="card">
           <div class="card-header">
@@ -175,7 +171,6 @@
       </div>
     </div>
 
-    <!-- Floating Liquid Glass Bottom Dock + Soft Duotone Icon Squircles [F4] -->
     <nav class="bottom-nav glass-bar" aria-label="เมนูหลัก">
       <div class="bottom-nav-inner">
         <button type="button" class="nav-btn active" data-tab="daily" aria-label="เช็กงานรายวัน">
@@ -207,7 +202,6 @@
     </nav>
   </div>
 
-  <!-- Bottom Sheet: เพิ่ม/แก้ไขข้อมูลนักเรียน -->
   <div id="student-edit-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="stu-sheet-title">
     <div class="sheet-box">
       <div class="card-header">
@@ -217,33 +211,17 @@
       <form id="student-edit-form">
         <input id="stu-edit-id" type="hidden" />
         <div class="form-row">
-          <div class="form-group">
-            <label class="form-label" for="stu-edit-class">ห้องเรียน</label>
-            <select id="stu-edit-class" class="form-select" required></select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="stu-edit-seat">เลขที่</label>
-            <input id="stu-edit-seat" type="number" inputmode="numeric" min="1" max="60" class="form-input tabular" required />
-          </div>
+          <div class="form-group"><label class="form-label" for="stu-edit-class">ห้องเรียน</label><select id="stu-edit-class" class="form-select" required></select></div>
+          <div class="form-group"><label class="form-label" for="stu-edit-seat">เลขที่</label><input id="stu-edit-seat" type="number" inputmode="numeric" min="1" max="60" class="form-input tabular" required /></div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="stu-edit-code">เลขประจำตัวนักเรียน</label>
-          <input id="stu-edit-code" type="text" inputmode="numeric" class="form-input tabular" required />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="stu-edit-fullname">ชื่อ-นามสกุล</label>
-          <input id="stu-edit-fullname" type="text" class="form-input" required />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="stu-edit-nickname">ชื่อเล่น</label>
-          <input id="stu-edit-nickname" type="text" class="form-input" required />
-        </div>
+        <div class="form-group"><label class="form-label" for="stu-edit-code">เลขประจำตัวนักเรียน</label><input id="stu-edit-code" type="text" inputmode="numeric" class="form-input tabular" required /></div>
+        <div class="form-group"><label class="form-label" for="stu-edit-fullname">ชื่อ-นามสกุล</label><input id="stu-edit-fullname" type="text" class="form-input" required /></div>
+        <div class="form-group"><label class="form-label" for="stu-edit-nickname">ชื่อเล่น</label><input id="stu-edit-nickname" type="text" class="form-input" required /></div>
         <button id="stu-edit-submit-btn" type="submit" class="btn btn-primary btn-block">บันทึกข้อมูลนักเรียน</button>
       </form>
     </div>
   </div>
 
-  <!-- Bottom Sheets อื่นๆ -->
   <div id="new-asg-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="new-asg-heading">
     <div class="sheet-box">
       <div class="card-header">
@@ -312,7 +290,7 @@
   <div id="class-summary-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="cls-summary-heading">
     <div class="sheet-box">
       <div class="card-header">
-        <h3 id="cls-summary-heading">รูปสรุปส่งงานทั้งห้อง (ส่ง LINE)</h3>
+        <h3 id="cls-summary-heading">รูปสรุปงานและสอบทั้งห้อง (ส่ง LINE)</h3>
         <button id="close-cls-summary-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
       </div>
       <div class="subtab-bar" style="margin-bottom:12px;">
@@ -347,6 +325,6 @@
   </div>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/teacher.js?v=2.8"></script>
+  <script type="module" src="js/teacher.js?v=2.9"></script>
 </body>
 </html>
