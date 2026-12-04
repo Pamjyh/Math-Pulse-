@@ -3,7 +3,7 @@
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
-import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.10';
+import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.13';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 
 const ICON_SEARCH = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
@@ -125,8 +125,8 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
 
     container.innerHTML = `
       <div class="summary-strip">
-        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ส่งงานเฉลี่ย</div><strong class="tabular" style="font-size:1.3rem; color:var(--accent);">${avgRate !== null ? `${avgRate}%` : '–'}</strong></div>
-        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ส่งครบ 100%</div><strong class="tabular" style="font-size:1.3rem; color:var(--st-done-fg);">${perfectCount} คน</strong></div>
+        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ทำงานเฉลี่ย</div><strong class="tabular" style="font-size:1.3rem; color:var(--accent);">${avgRate !== null ? `${avgRate}%` : '–'}</strong></div>
+        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ทำครบ 100%</div><strong class="tabular" style="font-size:1.3rem; color:var(--st-done-fg);">${perfectCount} คน</strong></div>
         <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ต้องตามด่วน</div><strong class="tabular" style="font-size:1.3rem; color:${urgentCount > 0 ? 'var(--st-miss-fg)' : 'var(--st-done-fg)'};">${urgentCount} คน</strong></div>
       </div>
       <div class="section-toolbar" style="margin-bottom:10px;">
@@ -141,7 +141,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
         <div class="pill-tabs">
           <button type="button" class="pill-btn ${rep.filter === 'all' ? 'active' : ''} tabular" data-rep-filter="all">ทุกคน (${totalStu})</button>
           <button type="button" class="pill-btn ${rep.filter === 'urgent' ? 'active' : ''} tabular" data-rep-filter="urgent">ต้องตามด่วน (${urgentCount})</button>
-          <button type="button" class="pill-btn ${rep.filter === 'perfect' ? 'active' : ''} tabular" data-rep-filter="perfect">ส่งครบ (${perfectCount})</button>
+          <button type="button" class="pill-btn ${rep.filter === 'perfect' ? 'active' : ''} tabular" data-rep-filter="perfect">ทำครบ (${perfectCount})</button>
         </div>
         <span class="muted" style="font-size:0.78rem;">แตะชื่อนักเรียนเพื่อดูประวัติและเคลียร์งานค้างทั้งเทอม</span>
       </div>
@@ -159,18 +159,18 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
 
     $('copy-parent-portal-btn').addEventListener('click', async () => {
       const url = new URL(CONFIG.PARENT_PORTAL_FILENAME, window.location.href).href;
-      const perfectNames = rep.reports.filter(isPerfect).map((r) => r.student.nickname);
+      const perfectNames = rep.reports.filter((r) => r.summary && Number(r.summary.total_countable || 0) > 0 && Number(r.summary.done_count || 0) === Number(r.summary.total_countable || 0)).map((r) => r.student.nickname);
       const maxWork = Math.max(0, ...rep.reports.map((r) => Number((r.summary && r.summary.total_countable) || 0)));
       const lines = [
         `📊 สรุปผลวิชาคณิตศาสตร์ สัปดาห์ที่ ${rep.weekNumber} (ห้อง ${rep.roomName})`,
-        maxWork > 0 && avgRate !== null
-          ? `สัปดาห์นี้มีงานที่ตรวจแล้ว ${maxWork} ชิ้น · ภาพรวมห้องส่งงานเฉลี่ย ${avgRate}%`
+        maxWork > 0
+          ? `สัปดาห์นี้มีงานที่ตรวจแล้ว ${maxWork} ชิ้น`
           : `อัปเดตสถานะประจำสัปดาห์ที่ ${rep.weekNumber}`
       ];
       if (perfectNames.length > 0) {
         const shown = perfectNames.slice(0, 15).join(', ');
         const more = perfectNames.length > 15 ? ` และอีก ${perfectNames.length - 15} คน` : '';
-        lines.push(`🌟 ชื่นชมคนเก่งส่งครบ 100% (${perfectNames.length} คน): ${shown}${more}`);
+        lines.push(`🌟 ชื่นชมคนทำงานครบ (${perfectNames.length} คน): ${shown}${more}`);
       }
       lines.push(`🔎 ผู้ปกครองเช็กผลรายบุคคลด้วย "เลขประจำตัวนักเรียน" ได้ที่:\n${url}`);
       try { await copyTextSafe(lines.join('\n')); showToast('คัดลอกสรุปส่งเข้า LINE กลุ่มห้องแล้ว ✓'); } catch (_) { showToast('คัดลอกไม่สำเร็จ'); }
@@ -272,7 +272,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
     body.innerHTML = `
       <div class="profile-kpi-grid">
         <div class="profile-kpi">
-          <div class="muted" style="font-size:0.74rem;">ส่งงานทั้งเทอม</div>
+          <div class="muted" style="font-size:0.74rem;">ทำงานทั้งเทอม</div>
           <strong class="tabular" style="font-size:1.15rem; color:var(--accent);">${countable > 0 ? `${termRate}%` : '–'}</strong>
           <div class="muted tabular" style="font-size:0.72rem;">${doneCount}/${countable} ชิ้น</div>
         </div>
@@ -295,9 +295,9 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
           <div class="profile-item">
             <div style="min-width:0; flex:1;">
               <div style="font-weight:700; font-size:0.9rem;">[ส.${escapeHtml(item.asg.week_number)}] ${escapeHtml(item.asg.title)}</div>
-              <div class="muted" style="font-size:0.78rem;">${item.asg.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'} · ${escapeHtml(item.asg.assigned_date)} · <span class="${item.status === 'missing' ? 'st-miss' : 'st-inc'}" style="padding:1px 6px; border-radius:999px; font-weight:600;">${item.status === 'missing' ? 'ไม่ส่ง' : 'ไม่ครบ'}</span></div>
+              <div class="muted" style="font-size:0.78rem;">${item.asg.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'} · ${escapeHtml(item.asg.assigned_date)} · <span class="${item.status === 'missing' ? 'st-miss' : 'st-inc'}" style="padding:1px 6px; border-radius:999px; font-weight:600;">${item.status === 'missing' ? 'ยังไม่ทำ' : 'ทำไม่ครบ'}</span></div>
             </div>
-            <button type="button" class="btn btn-clear-ok" data-quick-clear="${idx}">ส่งแล้ว ✓</button>
+            <button type="button" class="btn btn-clear-ok" data-quick-clear="${idx}">ทำแล้ว ✓</button>
           </div>`).join('')}
 
       <div class="profile-sec-title"><span>📝 ประวัติการสอบทั้งเทอม (${examRows.length})</span></div>
@@ -352,7 +352,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       });
       if (!res.ok) {
         showToast(res.error || 'บันทึกไม่สำเร็จ');
-        btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
+        btn.disabled = false; btn.textContent = 'ทำแล้ว ✓';
         return;
       }
       if (rep.profileData && rep.profileData.asgRes) {
@@ -370,7 +370,7 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       loadWeeklyReports();
     } catch (err) {
       showToast(err && err.message ? err.message : 'เชื่อมต่อไม่สำเร็จ');
-      btn.disabled = false; btn.textContent = 'ส่งแล้ว ✓';
+      btn.disabled = false; btn.textContent = 'ทำแล้ว ✓';
     }
   }
 
@@ -422,9 +422,9 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
 
   function exportWeeklyCsv() {
     if (rep.reports.length === 0) return showToast('ไม่มีข้อมูลสำหรับส่งออก');
-    const headers = ['ห้อง', 'เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'สัปดาห์ที่', 'ส่งงาน(ชิ้น)', 'งานทั้งหมด', 'ร้อยละส่งงาน', 'งานค้าง/ไม่ครบ', 'ข้อสอบรอแก้(ชุด)'];
+    const headers = ['ห้อง', 'เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'สัปดาห์ที่', 'ทำแล้ว(ชิ้น)', 'งานทั้งหมด', 'ร้อยละทำงาน', 'งานค้าง/ไม่ครบ', 'ข้อสอบรอแก้(ชุด)'];
     const rows = rep.reports.map((r) => {
-      const missingTitles = (r.assignments || []).filter((a) => a.status === 'missing' || a.status === 'incomplete').map((a) => `${a.title}(${a.status === 'missing' ? 'ไม่ส่ง' : 'ไม่ครบ'})`).join('; ');
+      const missingTitles = (r.assignments || []).filter((a) => a.status === 'missing' || a.status === 'incomplete').map((a) => `${a.title}(${a.status === 'missing' ? 'ยังไม่ทำ' : 'ทำไม่ครบ'})`).join('; ');
       return [r.student.room_name, r.student.seat_no, r.student.student_code, r.student.full_name, r.student.nickname, rep.weekNumber, r.summary.done_count, r.summary.total_countable, r.summary.completion_rate, missingTitles || '-', (r.pending_retakes || []).length];
     });
     downloadCsv(`MathPulse_${rep.roomName}_Week${rep.weekNumber}.csv`, headers, rows);

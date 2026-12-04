@@ -120,14 +120,14 @@ async function loadBoard() {
 
     $('col-perfect-list').innerHTML = perfectList.length > 0
       ? perfectList.map((r) => `<span class="tv-chip tv-chip-green tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)}</span>`).join('')
-      : `<div class="tv-empty">มาร่วมกันส่งงานให้ครบ 100% เพื่อขึ้นบอร์ดสัปดาห์นี้กันนะครับ!</div>`;
+      : `<div class="tv-empty">มาร่วมกันทำงานให้ครบ 100% เพื่อขึ้นบอร์ดสัปดาห์นี้กันนะครับ!</div>`;
 
     $('col-improved-list').innerHTML = improvedList.length > 0
       ? improvedList.map((r) => {
           const gain = Math.round((r.summary.completion_rate - r.summary.prev_week_rate) * 10) / 10;
           return `<span class="tv-chip tv-chip-blue tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)} (+${gain}%)</span>`;
         }).join('')
-      : `<div class="tv-empty">สัปดาห์หน้าใครส่งงานเพิ่มขึ้นจากสัปดาห์นี้ ชื่อจะมาขึ้นช่องนี้ทันที!</div>`;
+      : `<div class="tv-empty">สัปดาห์หน้าใครทำงานเพิ่มขึ้นจากสัปดาห์นี้ ชื่อจะมาขึ้นช่องนี้ทันที!</div>`;
 
     $('col-retake-list').innerHTML = retakeList.length > 0
       ? retakeList.map((r) => {

@@ -53,7 +53,7 @@ export function renderWeeklyCardHtml(report, config) {
   assignments
     .filter((a) => a.status === 'missing' || a.status === 'incomplete')
     .forEach((a) => {
-      const label = a.status === 'missing' ? 'ยังไม่ส่ง' : 'ทำไม่ครบ/ต้องแก้';
+      const label = a.status === 'missing' ? 'ยังไม่ทำ' : 'ทำไม่ครบ/ต้องแก้';
       actionItems.push(`${a.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'}: ${a.title} (${label})`);
     });
   pendingRetakes.forEach((q) => {
@@ -91,7 +91,7 @@ export function renderWeeklyCardHtml(report, config) {
       <div class="png-card-body">
         <div class="png-kpi-row">
           <div class="png-kpi">
-            <div class="png-kpi-label">การส่งงานสัปดาห์นี้</div>
+            <div class="png-kpi-label">การทำงานสัปดาห์นี้</div>
             <div class="png-kpi-val tabular" style="color:${hasAnyAssignments ? '#0F172A' : '#64748B'};">
               ${hasAnyAssignments ? `${esc(sum.done_count)} / ${esc(sum.total_countable)} ชิ้น` : (pendingWorkCount > 0 ? 'รอครูตรวจ' : 'ยังไม่มีงาน')}
             </div>
@@ -217,7 +217,7 @@ export function renderClassSummaryCardHtml(reports, roomName, weekNumber, config
     if (hasWork) {
       workBadge = pendingWorkCnt === 0
         ? `<span class="cls-png-st cls-st-ok">✓ ครบ</span>`
-        : `<span class="cls-png-st cls-st-wait tabular">รอส่ง ${pendingWorkCnt}</span>`;
+        : `<span class="cls-png-st cls-st-wait tabular">รอทำ ${pendingWorkCnt}</span>`;
     }
 
     let examBadge = '';
@@ -248,7 +248,7 @@ export function renderClassSummaryCardHtml(reports, roomName, weekNumber, config
           <div class="png-stu-name" style="font-size:1.12rem;">สรุปงานและสอบ ห้อง ${esc(roomName)}</div>
           <div class="png-stu-meta tabular">สัปดาห์ที่ ${esc(weekNumber)}${weekRange ? ' · ' + esc(weekRange) : ''}${maxWork > 0 ? ` · งาน ${maxWork} ชิ้น` : (weekAsgTitles.length > 0 ? ` · งาน ${weekAsgTitles.length} ชิ้น (รอตรวจ)` : '')}${examHeaderMeta}</div>
         </div>
-        <div class="png-week-pill tabular">${maxWork > 0 ? `ส่งครบ ${doneAllCount}/${total} คน` : `${total} คน`}</div>
+        <div class="png-week-pill tabular">${maxWork > 0 ? `ทำครบ ${doneAllCount}/${total} คน` : `${total} คน`}</div>
       </div>
       <div class="png-card-body" style="padding:12px 14px;">
         <div class="cls-png-meta-box">${metaLines.join('')}</div>

@@ -3,7 +3,7 @@
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData } from './api.js?v=2.11';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.10';
+import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.13';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
@@ -30,9 +30,9 @@ function showError(msg) {
 function statusPill(status) {
   const map = {
     pending: ['st-wait', '⏳ รอตรวจ'],
-    done: ['st-done', '✓ ส่งแล้ว'],
-    incomplete: ['st-inc', '! ไม่ครบ/ต้องแก้'],
-    missing: ['st-miss', '✕ ยังไม่ส่ง'],
+    done: ['st-done', '✓ ทำเสร็จแล้ว'],
+    incomplete: ['st-inc', '! ทำไม่ครบ/ต้องแก้'],
+    missing: ['st-miss', '✕ ยังไม่ทำ'],
     absent: ['st-abs', '– ลา/ขาดเรียน']
   };
   const [cls, txt] = map[status] || map.pending;

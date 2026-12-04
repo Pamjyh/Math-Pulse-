@@ -6,9 +6,9 @@ import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api
 const STATUS_CYCLE = ['pending', 'done', 'incomplete', 'missing', 'absent'];
 const STATUS_META = {
   pending:    { icon: '⏳', label: 'รอตรวจ',  cls: 'st-wait' },
-  done:       { icon: '✓',  label: 'ส่งแล้ว', cls: 'st-done' },
-  incomplete: { icon: '!',  label: 'ไม่ครบ',  cls: 'st-inc' },
-  missing:    { icon: '✕',  label: 'ไม่ส่ง',  cls: 'st-miss' },
+  done:       { icon: '✓',  label: 'ทำแล้ว',  cls: 'st-done' },
+  incomplete: { icon: '!',  label: 'ทำไม่ครบ', cls: 'st-inc' },
+  missing:    { icon: '✕',  label: 'ยังไม่ทำ', cls: 'st-miss' },
   absent:     { icon: '–',  label: 'ลา/ขาด',  cls: 'st-abs' }
 };
 const TAG_CYCLE = ['', 'needs_foundation', 'needs_guidance', 'improved'];
@@ -117,13 +117,13 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="mark-all-done-btn" class="btn btn-secondary btn-sm">เช็กส่งครบทุกคน ✓</button>
+            <button type="button" id="mark-all-done-btn" class="btn btn-secondary btn-sm">เช็กทำครบทุกคน ✓</button>
             <button type="button" id="toggle-tag-mode-btn" class="btn btn-sm ${daily.tagMode ? 'btn-primary' : 'btn-secondary'}">${daily.tagMode ? 'โหมดติดแท็ก: เปิดอยู่' : 'ติดแท็กซ่อมพื้นฐาน'}</button>
           </div>
           <button type="button" id="delete-asg-btn" class="btn btn-danger btn-sm">ลบชิ้นงาน</button>
         </div>
       </div>
-      <p id="daily-mode-hint" class="muted" style="margin:0 0 8px; font-size:0.83rem;">${daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กส่ง หรือกด "เช็กส่งครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง'}</p>
+      <p id="daily-mode-hint" class="muted" style="margin:0 0 8px; font-size:0.83rem;">${daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กงาน หรือกด "เช็กทำครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง'}</p>
       <div id="student-tap-grid" class="tap-grid"></div>`;
 
     $('daily-asg-select').addEventListener('change', async (e) => {
@@ -144,14 +144,14 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
       daily.isDirty = true;
       renderStudentGrid();
       updateSaveBar();
-      showToast(`ตั้งสถานะส่งแล้ว ${changed} คน (อย่าลืมกดบันทึกเช็กงาน)`);
+      showToast(`ตั้งสถานะทำแล้ว ${changed} คน (อย่าลืมกดบันทึกเช็กงาน)`);
     });
     $('toggle-tag-mode-btn').addEventListener('click', () => {
       daily.tagMode = !daily.tagMode;
       const btn = $('toggle-tag-mode-btn');
       btn.className = `btn btn-sm ${daily.tagMode ? 'btn-primary' : 'btn-secondary'}`;
       btn.textContent = daily.tagMode ? 'โหมดติดแท็ก: เปิดอยู่' : 'ติดแท็กซ่อมพื้นฐาน';
-      $('daily-mode-hint').textContent = daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กส่ง หรือกด "เช็กส่งครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง';
+      $('daily-mode-hint').textContent = daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กงาน หรือกด "เช็กทำครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง';
     });
     $('delete-asg-btn').addEventListener('click', async () => {
       if (!(await confirmAction('ลบชิ้นงานนี้?', `ต้องการลบ "${currentAsg.title}" และผลการเช็กงานทั้งหมดใช่หรือไม่?`))) return;
