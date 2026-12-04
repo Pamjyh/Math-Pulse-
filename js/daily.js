@@ -1,14 +1,15 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.1 Daily Quick-Tap Grid (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
+// MathPulse ป.4-6 — v2.10 Daily Quick-Tap Grid (Default: รอตรวจ + ปุ่มเช็กส่งครบทุกคน)
 // ============================================================================
 import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
 
-const STATUS_CYCLE = ['done', 'incomplete', 'missing', 'absent'];
+const STATUS_CYCLE = ['pending', 'done', 'incomplete', 'missing', 'absent'];
 const STATUS_META = {
-  done:       { icon: '✓', label: 'ส่งแล้ว', cls: 'st-done' },
-  incomplete: { icon: '!', label: 'ไม่ครบ',  cls: 'st-inc' },
-  missing:    { icon: '✕', label: 'ไม่ส่ง',  cls: 'st-miss' },
-  absent:     { icon: '–', label: 'ลา/ขาด',  cls: 'st-abs' }
+  pending:    { icon: '⏳', label: 'รอตรวจ',  cls: 'st-wait' },
+  done:       { icon: '✓',  label: 'ส่งแล้ว', cls: 'st-done' },
+  incomplete: { icon: '!',  label: 'ไม่ครบ',  cls: 'st-inc' },
+  missing:    { icon: '✕',  label: 'ไม่ส่ง',  cls: 'st-miss' },
+  absent:     { icon: '–',  label: 'ลา/ขาด',  cls: 'st-abs' }
 };
 const TAG_CYCLE = ['', 'needs_foundation', 'needs_guidance', 'improved'];
 const TAG_LABEL = { '': '', needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
@@ -32,7 +33,7 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     daily.draftMap = {};
     students.forEach((st) => {
       const ex = subByStu[st.id];
-      daily.draftMap[st.id] = { status: ex ? ex.status : 'done', quick_tag: ex ? (ex.quick_tag || '') : '', note: ex ? (ex.note || '') : '' };
+      daily.draftMap[st.id] = { status: ex ? ex.status : 'pending', quick_tag: ex ? (ex.quick_tag || '') : '', note: ex ? (ex.note || '') : '' };
     });
     daily.isDirty = false;
   }
@@ -115,23 +116,42 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
           <select id="daily-asg-select" class="form-select">${daily.assignments.map((a) => `<option value="${escapeHtml(a.id)}" ${a.id === currentAsg.id ? 'selected' : ''}>[ส.${escapeHtml(a.week_number)} · ${a.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'}] ${escapeHtml(a.title)} (${escapeHtml(a.assigned_date)})</option>`).join('')}</select>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button type="button" id="toggle-tag-mode-btn" class="btn btn-sm ${daily.tagMode ? 'btn-primary' : 'btn-secondary'}">${daily.tagMode ? 'โหมดติดแท็ก: เปิดอยู่' : 'ติดแท็กซ่อมพื้นฐาน'}</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="mark-all-done-btn" class="btn btn-secondary btn-sm">เช็กส่งครบทุกคน ✓</button>
+            <button type="button" id="toggle-tag-mode-btn" class="btn btn-sm ${daily.tagMode ? 'btn-primary' : 'btn-secondary'}">${daily.tagMode ? 'โหมดติดแท็ก: เปิดอยู่' : 'ติดแท็กซ่อมพื้นฐาน'}</button>
+          </div>
           <button type="button" id="delete-asg-btn" class="btn btn-danger btn-sm">ลบชิ้นงาน</button>
         </div>
       </div>
-      <p id="daily-mode-hint" class="muted" style="margin:0 0 8px; font-size:0.83rem;">${daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้นทุกคน = ส่งแล้ว (✓) แตะชื่อเฉพาะคนที่เปลี่ยนสถานะ: ✓ ส่งแล้ว → ! ไม่ครบ → ✕ ไม่ส่ง → – ลา'}</p>
+      <p id="daily-mode-hint" class="muted" style="margin:0 0 8px; font-size:0.83rem;">${daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กส่ง หรือกด "เช็กส่งครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง'}</p>
       <div id="student-tap-grid" class="tap-grid"></div>`;
 
     $('daily-asg-select').addEventListener('change', async (e) => {
       if (!(await guardUnsaved())) { e.target.value = daily.currentAsgId; return; }
       daily.currentAsgId = e.target.value; initDraftForAssignment(daily.currentAsgId); renderStudentGrid(); updateSaveBar();
     });
+    $('mark-all-done-btn').addEventListener('click', () => {
+      let changed = 0;
+      students.forEach((st) => {
+        const entry = daily.draftMap[st.id] || { status: 'pending', quick_tag: '', note: '' };
+        if (entry.status === 'pending') {
+          entry.status = 'done';
+          daily.draftMap[st.id] = entry;
+          changed++;
+        }
+      });
+      if (changed === 0) return showToast('ไม่มีรายการที่รอตรวจแล้ว');
+      daily.isDirty = true;
+      renderStudentGrid();
+      updateSaveBar();
+      showToast(`ตั้งสถานะส่งแล้ว ${changed} คน (อย่าลืมกดบันทึกเช็กงาน)`);
+    });
     $('toggle-tag-mode-btn').addEventListener('click', () => {
       daily.tagMode = !daily.tagMode;
       const btn = $('toggle-tag-mode-btn');
       btn.className = `btn btn-sm ${daily.tagMode ? 'btn-primary' : 'btn-secondary'}`;
       btn.textContent = daily.tagMode ? 'โหมดติดแท็ก: เปิดอยู่' : 'ติดแท็กซ่อมพื้นฐาน';
-      $('daily-mode-hint').textContent = daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้นทุกคน = ส่งแล้ว (✓) แตะชื่อเฉพาะคนที่เปลี่ยนสถานะ: ✓ ส่งแล้ว → ! ไม่ครบ → ✕ ไม่ส่ง → – ลา';
+      $('daily-mode-hint').textContent = daily.tagMode ? 'แตะชื่อนักเรียนเพื่อวนแท็ก: ไม่มี → ซ่อมพื้นฐาน → ครูไกด์ → ดีขึ้น' : 'ค่าเริ่มต้น = รอตรวจ (⏳) แตะชื่อเพื่อเช็กส่ง หรือกด "เช็กส่งครบทุกคน ✓" แล้วค่อยแตะแก้คนค้าง';
     });
     $('delete-asg-btn').addEventListener('click', async () => {
       if (!(await confirmAction('ลบชิ้นงานนี้?', `ต้องการลบ "${currentAsg.title}" และผลการเช็กงานทั้งหมดใช่หรือไม่?`))) return;
@@ -150,7 +170,7 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
   }
 
   function updateSingleTile(btn, st, entry) {
-    const meta = STATUS_META[entry.status] || STATUS_META.done, tagTxt = TAG_LABEL[entry.quick_tag || ''] || '';
+    const meta = STATUS_META[entry.status] || STATUS_META.pending, tagTxt = TAG_LABEL[entry.quick_tag || ''] || '';
     btn.className = `tap-tile ${meta.cls}`;
     btn.setAttribute('aria-label', `เลขที่ ${st.seat_no} ${st.nickname} สถานะ ${meta.label}${tagTxt ? ' แท็ก ' + tagTxt : ''}`);
     const iconEl = btn.querySelector('.tap-icon'); if (iconEl) iconEl.textContent = meta.icon;
@@ -162,23 +182,23 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     const grid = $('student-tap-grid'); if (!grid) return;
     const students = getClassStudents(daily.classId), stuMap = {}; students.forEach((s) => { stuMap[s.id] = s; });
     grid.innerHTML = students.map((st) => {
-      const d = daily.draftMap[st.id] || { status: 'done', quick_tag: '' }, meta = STATUS_META[d.status] || STATUS_META.done, tagTxt = TAG_LABEL[d.quick_tag || ''] || '';
+      const d = daily.draftMap[st.id] || { status: 'pending', quick_tag: '' }, meta = STATUS_META[d.status] || STATUS_META.pending, tagTxt = TAG_LABEL[d.quick_tag || ''] || '';
       return `<button type="button" class="tap-tile ${meta.cls}" data-tap-stu="${escapeHtml(st.id)}" aria-label="เลขที่ ${escapeHtml(st.seat_no)} ${escapeHtml(st.nickname)} สถานะ ${meta.label}"><div class="tap-tile-top"><span class="tap-seat tabular">${String(st.seat_no).padStart(2, '0')}</span><span class="tap-icon" aria-hidden="true">${meta.icon}</span></div><div class="tap-name">${escapeHtml(st.nickname)}</div><span class="${tagTxt ? 'tap-tag' : 'tap-sub'} tap-foot">${escapeHtml(tagTxt || meta.label)}</span></button>`;
     }).join('');
     grid.querySelectorAll('[data-tap-stu]').forEach((btn) => btn.addEventListener('click', () => {
       const stuId = btn.dataset.tapStu, st = stuMap[stuId]; if (!st) return;
-      const entry = daily.draftMap[stuId] || { status: 'done', quick_tag: '', note: '' };
+      const entry = daily.draftMap[stuId] || { status: 'pending', quick_tag: '', note: '' };
       if (daily.tagMode) entry.quick_tag = TAG_CYCLE[(TAG_CYCLE.indexOf(entry.quick_tag || '') + 1) % TAG_CYCLE.length];
-      else entry.status = STATUS_CYCLE[(STATUS_CYCLE.indexOf(entry.status || 'done') + 1) % STATUS_CYCLE.length];
+      else entry.status = STATUS_CYCLE[(STATUS_CYCLE.indexOf(entry.status || 'pending') + 1) % STATUS_CYCLE.length];
       daily.draftMap[stuId] = entry; daily.isDirty = true;
       updateSingleTile(btn, st, entry); updateSaveBar();
     }));
   }
 
   function updateSaveBar() {
-    const students = getClassStudents(daily.classId), counts = { done: 0, incomplete: 0, missing: 0, absent: 0 };
-    students.forEach((st) => { const k = (daily.draftMap[st.id] && daily.draftMap[st.id].status) || 'done'; counts[k] = (counts[k] || 0) + 1; });
-    $('daily-counts').innerHTML = `<span class="cnt-pill st-done tabular">✓ ${counts.done}</span><span class="cnt-pill st-inc tabular">! ${counts.incomplete}</span><span class="cnt-pill st-miss tabular">✕ ${counts.missing}</span><span class="cnt-pill st-abs tabular">– ${counts.absent}</span>`;
+    const students = getClassStudents(daily.classId), counts = { pending: 0, done: 0, incomplete: 0, missing: 0, absent: 0 };
+    students.forEach((st) => { const k = (daily.draftMap[st.id] && daily.draftMap[st.id].status) || 'pending'; counts[k] = (counts[k] || 0) + 1; });
+    $('daily-counts').innerHTML = `${counts.pending > 0 ? `<span class="cnt-pill st-wait tabular">⏳ ${counts.pending}</span>` : ''}<span class="cnt-pill st-done tabular">✓ ${counts.done}</span><span class="cnt-pill st-inc tabular">! ${counts.incomplete}</span><span class="cnt-pill st-miss tabular">✕ ${counts.missing}</span><span class="cnt-pill st-abs tabular">– ${counts.absent}</span>`;
     const saveBtn = $('daily-save-btn');
     if (!daily.saving) saveBtn.textContent = daily.isDirty ? `● บันทึกเช็กงาน (${students.length} คน)` : `บันทึกเช็กงาน (${students.length} คน)`;
   }
@@ -187,16 +207,24 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     if (daily.saving || !daily.currentAsgId) return;
     const students = getClassStudents(daily.classId), currentAsg = daily.assignments.find((a) => a.id === daily.currentAsgId);
     if (!currentAsg) return;
+    // ส่งเฉพาะรายการที่เช็กแล้ว ติดแท็ก หรือเคยบันทึกไว้ก่อนหน้า เพื่อไม่ให้ชีตเก็บแถว pending เปล่า [F3]
+    const existingSet = new Set((daily.submissionsByAsg[currentAsg.id] || []).map((s) => s.student_id));
+    const submissions = students
+      .map((st) => {
+        const d = daily.draftMap[st.id] || { status: 'pending', quick_tag: '', note: '' };
+        return { student_id: st.id, status: d.status, quick_tag: d.quick_tag, note: d.note };
+      })
+      .filter((s) => s.status !== 'pending' || s.quick_tag || s.note || existingSet.has(s.student_id));
+    if (submissions.length === 0) return showToast('ยังไม่มีรายการที่เช็ก (ทุกคนยังรอตรวจ)');
     const btn = $('daily-save-btn'); daily.saving = true; btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
     try {
-      const submissions = students.map((st) => { const d = daily.draftMap[st.id] || { status: 'done', quick_tag: '', note: '' }; return { student_id: st.id, status: d.status, quick_tag: d.quick_tag, note: d.note }; });
       const res = await apiCall('save_assignment_and_submissions', { assignment: { id: currentAsg.id, title: currentAsg.title, type: currentAsg.type, topic: currentAsg.topic, assigned_date: currentAsg.assigned_date }, submissions });
       if (!res.ok) return showGlobalError(res.error || 'บันทึกไม่สำเร็จ');
       daily.submissionsByAsg[currentAsg.id] = submissions.map((s) => Object.assign({ assignment_id: currentAsg.id }, s));
       daily.isDirty = false;
       setCachedData(`asg_${state.activeTerm.id}_${daily.classId}`, { ok: true, assignments: daily.assignments, submissions: Object.values(daily.submissionsByAsg).flat() });
       clearCacheByPrefix('rep_'); // ล้างแคชหน้ารายงานเพื่อให้แสดงข้อมูลสดทันที [F4]
-      showToast(`บันทึกเช็กงาน ${students.length} คนเรียบร้อยแล้ว ✓`);
+      showToast(`บันทึกเช็กงาน ${submissions.length} รายการเรียบร้อยแล้ว ✓`);
     } catch (err) { showGlobalError(err.message); }
     finally { daily.saving = false; btn.disabled = false; updateSaveBar(); }
   }
@@ -213,12 +241,12 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     const title = $('new-asg-title').value.trim(); if (!title) return;
     const btn = $('create-asg-submit-btn'), prev = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังสร้าง...';
     try {
-      const students = getClassStudents(daily.classId), defaultSubs = students.map((st) => ({ student_id: st.id, status: 'done', quick_tag: '', note: '' }));
-      const res = await apiCall('save_assignment_and_submissions', { assignment: { class_id: daily.classId, title, type: $('new-asg-type').value, topic: $('new-asg-topic').value.trim(), assigned_date: $('new-asg-date').value }, submissions: defaultSubs });
+      // สร้างงานใหม่โดยยังไม่เช็กใคร (สถานะเริ่มต้น = รอตรวจ) เพื่อไม่ให้รายงานผู้ปกครองขึ้นว่าส่งแล้วล่วงหน้า
+      const res = await apiCall('save_assignment_and_submissions', { assignment: { class_id: daily.classId, title, type: $('new-asg-type').value, topic: $('new-asg-topic').value.trim(), assigned_date: $('new-asg-date').value }, submissions: [] });
       if (!res.ok) return showGlobalError(res.error || 'สร้างงานไม่สำเร็จ');
       clearCacheByPrefix('rep_'); // ล้างแคชรายงาน [F4]
       daily.currentAsgId = res.assignment_id; daily.isDirty = false;
-      closeNewAssignmentSheet(); showToast('สร้างชิ้นงานใหม่แล้ว (ตั้งต้นทุกคน = ส่งแล้ว) ✓');
+      closeNewAssignmentSheet(); showToast('สร้างชิ้นงานใหม่แล้ว (สถานะเริ่มต้น: รอตรวจ) ✓');
       await loadClassAssignments();
     } catch (err) { showGlobalError(err.message); }
     finally { btn.disabled = false; btn.textContent = prev; }

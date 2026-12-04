@@ -3,7 +3,7 @@
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.4';
-import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.9';
+import { renderWeeklyCardHtml, renderClassSummaryCardHtml, exportElementToPng } from './card-export.js?v=2.10';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 
 const ICON_SEARCH = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
@@ -87,9 +87,10 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       const st = r.student, sum = r.summary, pendingCount = (r.pending_retakes || []).length;
       const missingCount = (r.assignments || []).filter((a) => a.status === 'missing' || a.status === 'incomplete').length;
       const hasWork = Number(sum.total_countable || 0) > 0;
+      const hasPendingWork = (r.assignments || []).some((a) => a.status === 'pending');
       const workPill = hasWork
         ? `<span class="cnt-pill ${missingCount === 0 ? 'st-done' : 'st-inc'} tabular">${sum.done_count}/${sum.total_countable} (${sum.completion_rate}%)</span>`
-        : `<span class="cnt-pill st-abs">ยังไม่มีงาน</span>`;
+        : (hasPendingWork ? `<span class="cnt-pill st-wait">⏳ รอตรวจ</span>` : `<span class="cnt-pill st-abs">ยังไม่มีงาน</span>`);
       return `<div class="rep-row"><button type="button" class="rep-row-main" data-open-profile="${escapeHtml(st.id)}" aria-label="ดูโปรไฟล์และเคลียร์งานค้างของ ${escapeHtml(st.nickname)}"><span class="rep-seat-circle tabular">${String(st.seat_no).padStart(2, '0')}</span><div class="rep-info"><div class="rep-name">${escapeHtml(st.nickname)} <span class="muted" style="font-weight:400; font-size:0.8rem;">${escapeHtml(st.full_name)}</span></div><div class="rep-badges">${workPill}${pendingCount > 0 ? `<span class="cnt-pill st-miss tabular">รอแก้ ${pendingCount}</span>` : ''}${(r.retakes_passed_this_week || []).length > 0 ? `<span class="cnt-pill st-done">แก้ผ่าน 🎉</span>` : ''}</div></div></button><button type="button" class="btn btn-primary btn-sm" data-preview-card="${escapeHtml(st.id)}" aria-label="ดูการ์ดของ ${escapeHtml(st.nickname)}">${ICON_SHARE}<span>การ์ด</span></button></div>`;
     }).join('');
 
@@ -107,12 +108,16 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
     const container = $('reports-content');
     if (rep.reports.length === 0) { container.innerHTML = `<div class="empty-state">ยังไม่มีนักเรียนในห้องนี้</div>`; return; }
     const totalStu = rep.reports.length;
-    const avgRate = Math.round((rep.reports.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / totalStu) * 10) / 10;
+    // คำนวณค่าเฉลี่ยเฉพาะนักเรียนที่มีงานตรวจแล้ว ไม่ให้คนที่ยัง 'รอตรวจ' ดึงค่าเฉลี่ยตก [F1]
+    const graded = rep.reports.filter((r) => Number((r.summary && r.summary.total_countable) || 0) > 0);
+    const avgRate = graded.length > 0
+      ? Math.round((graded.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / graded.length) * 10) / 10
+      : null;
     const urgentCount = rep.reports.filter(isUrgent).length, perfectCount = rep.reports.filter(isPerfect).length;
 
     container.innerHTML = `
       <div class="summary-strip">
-        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ส่งงานเฉลี่ย</div><strong class="tabular" style="font-size:1.3rem; color:var(--accent);">${avgRate}%</strong></div>
+        <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ส่งงานเฉลี่ย</div><strong class="tabular" style="font-size:1.3rem; color:var(--accent);">${avgRate !== null ? `${avgRate}%` : '–'}</strong></div>
         <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ส่งครบ 100%</div><strong class="tabular" style="font-size:1.3rem; color:var(--st-done-fg);">${perfectCount} คน</strong></div>
         <div class="sum-box"><div class="muted" style="font-size:0.78rem;">ต้องตามด่วน</div><strong class="tabular" style="font-size:1.3rem; color:${urgentCount > 0 ? 'var(--st-miss-fg)' : 'var(--st-done-fg)'};">${urgentCount} คน</strong></div>
       </div>
@@ -150,8 +155,8 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
       const maxWork = Math.max(0, ...rep.reports.map((r) => Number((r.summary && r.summary.total_countable) || 0)));
       const lines = [
         `📊 สรุปผลวิชาคณิตศาสตร์ สัปดาห์ที่ ${rep.weekNumber} (ห้อง ${rep.roomName})`,
-        maxWork > 0
-          ? `สัปดาห์นี้มีงานทั้งหมด ${maxWork} ชิ้น · ภาพรวมห้องส่งงานเฉลี่ย ${avgRate}%`
+        maxWork > 0 && avgRate !== null
+          ? `สัปดาห์นี้มีงานที่ตรวจแล้ว ${maxWork} ชิ้น · ภาพรวมห้องส่งงานเฉลี่ย ${avgRate}%`
           : `อัปเดตสถานะประจำสัปดาห์ที่ ${rep.weekNumber}`
       ];
       if (perfectNames.length > 0) {
@@ -241,8 +246,8 @@ export function createReportsController({ state, $, on, escapeHtml, copyTextSafe
     const pendingAsgs = [], taggedAsgs = [];
     assignments.forEach((a) => {
       const sub = subByAsg[a.id];
-      const status = sub ? sub.status : 'done';
-      if (status !== 'absent') { countable++; if (status === 'done') doneCount++; }
+      const status = sub ? sub.status : 'pending';
+      if (status !== 'absent' && status !== 'pending') { countable++; if (status === 'done') doneCount++; }
       if (status === 'missing' || status === 'incomplete') pendingAsgs.push({ asg: a, sub, status });
       if (sub && sub.quick_tag && TAG_LABEL[sub.quick_tag]) taggedAsgs.push({ asg: a, tag: TAG_LABEL[sub.quick_tag], note: sub.note || '' });
     });

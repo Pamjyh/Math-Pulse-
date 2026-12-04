@@ -27,6 +27,7 @@ export function renderWeeklyCardHtml(report, config) {
   const retakesPassed = report.retakes_passed_this_week || [];
 
   const hasAnyAssignments = Number(sum.total_countable || 0) > 0;
+  const pendingWorkCount = assignments.filter((a) => a.status === 'pending').length;
   const hasAnyExamData = examsThisWeek.length > 0 || pendingRetakes.length > 0 || retakesPassed.length > 0 || Number(sum.total_exams_in_term || 0) > 0;
   // ป้องกันขึ้น 'ผ่านเกณฑ์ครบ ✓' เมื่อสร้างข้อสอบแล้วแต่ยังไม่ได้กรอกคะแนน [F2]
   const hasUnscoredWeekExam = examsThisWeek.some((e) => !(e.attempts && e.attempts.length > 0));
@@ -92,10 +93,10 @@ export function renderWeeklyCardHtml(report, config) {
           <div class="png-kpi">
             <div class="png-kpi-label">การส่งงานสัปดาห์นี้</div>
             <div class="png-kpi-val tabular" style="color:${hasAnyAssignments ? '#0F172A' : '#64748B'};">
-              ${hasAnyAssignments ? `${esc(sum.done_count)} / ${esc(sum.total_countable)} ชิ้น` : 'ยังไม่มีงาน'}
+              ${hasAnyAssignments ? `${esc(sum.done_count)} / ${esc(sum.total_countable)} ชิ้น` : (pendingWorkCount > 0 ? 'รอครูตรวจ' : 'ยังไม่มีงาน')}
             </div>
             <div class="png-kpi-sub tabular">
-              ${hasAnyAssignments ? `คิดเป็น ${esc(sum.completion_rate)}% ${trendHtml ? '· ' + trendHtml : ''}` : 'รอคุณครูบันทึกงาน'}
+              ${hasAnyAssignments ? `คิดเป็น ${esc(sum.completion_rate)}% ${trendHtml ? '· ' + trendHtml : ''}` : (pendingWorkCount > 0 ? `มีงานใหม่รอตรวจ ${pendingWorkCount} ชิ้น` : 'รอคุณครูบันทึกงาน')}
             </div>
           </div>
           <div class="png-kpi">
@@ -127,7 +128,7 @@ export function renderWeeklyCardHtml(report, config) {
           </div>
         ` : `
           <div class="png-box" style="background:#F8FAFC; color:#475569; border:1px solid #E2E8F0;">
-            ยังไม่มีการบันทึกงานหรือการสอบในสัปดาห์ที่ ${esc(term.target_week || 1)}
+            ${pendingWorkCount > 0 ? `คุณครูสั่งงานแล้ว ${pendingWorkCount} ชิ้น กำลังรอตรวจและบันทึกผลครับ` : `ยังไม่มีการบันทึกงานหรือการสอบในสัปดาห์ที่ ${esc(term.target_week || 1)}`}
           </div>
         `)}
       </div>
@@ -204,14 +205,15 @@ export function renderClassSummaryCardHtml(reports, roomName, weekNumber, config
     const st = r.student || {};
     const sum = r.summary || {};
     const hasWork = Number(sum.total_countable || 0) > 0;
-    const isAllAbsent = maxWork > 0 && !hasWork && (r.assignments || []).length > 0;
+    const hasUncheckedWork = !hasWork && (r.assignments || []).some((a) => a.status === 'pending');
+    const isAllAbsent = maxWork > 0 && !hasWork && !hasUncheckedWork && (r.assignments || []).length > 0;
     const pendingWorkCnt = (r.assignments || []).filter((a) => a.status === 'missing' || a.status === 'incomplete').length;
     const pendingExamCnt = (r.pending_retakes || []).length;
     const passedRetakeCnt = (r.retakes_passed_this_week || []).length;
 
-    let workBadge = isAllAbsent
-      ? `<span class="cls-png-st cls-st-none">ลา/ขาด</span>`
-      : `<span class="cls-png-st cls-st-none">ไม่มีงาน</span>`;
+    let workBadge = `<span class="cls-png-st cls-st-none">ไม่มีงาน</span>`;
+    if (hasUncheckedWork) workBadge = `<span class="cls-png-st cls-st-wait-pend">รอตรวจ</span>`;
+    else if (isAllAbsent) workBadge = `<span class="cls-png-st cls-st-none">ลา/ขาด</span>`;
     if (hasWork) {
       workBadge = pendingWorkCnt === 0
         ? `<span class="cls-png-st cls-st-ok">✓ ครบ</span>`
@@ -244,7 +246,7 @@ export function renderClassSummaryCardHtml(reports, roomName, weekNumber, config
         <div>
           <div class="png-brand">${esc(config.APP_NAME)} · ${esc(config.SCHOOL_NAME)}</div>
           <div class="png-stu-name" style="font-size:1.12rem;">สรุปงานและสอบ ห้อง ${esc(roomName)}</div>
-          <div class="png-stu-meta tabular">สัปดาห์ที่ ${esc(weekNumber)}${weekRange ? ' · ' + esc(weekRange) : ''}${maxWork > 0 ? ` · งาน ${maxWork} ชิ้น` : ''}${examHeaderMeta}</div>
+          <div class="png-stu-meta tabular">สัปดาห์ที่ ${esc(weekNumber)}${weekRange ? ' · ' + esc(weekRange) : ''}${maxWork > 0 ? ` · งาน ${maxWork} ชิ้น` : (weekAsgTitles.length > 0 ? ` · งาน ${weekAsgTitles.length} ชิ้น (รอตรวจ)` : '')}${examHeaderMeta}</div>
         </div>
         <div class="png-week-pill tabular">${maxWork > 0 ? `ส่งครบ ${doneAllCount}/${total} คน` : `${total} คน`}</div>
       </div>

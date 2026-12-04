@@ -207,6 +207,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.35; font-weight: 700; text-wrap: bala
 .st-inc  { background: var(--st-inc-bg);  color: var(--st-inc-fg);  border-color: var(--st-inc-bd); }
 .st-miss { background: var(--st-miss-bg); color: var(--st-miss-fg); border-color: var(--st-miss-bd); }
 .st-abs  { background: var(--st-abs-bg);  color: var(--st-abs-fg);  border-color: var(--st-abs-bd); }
+.st-wait { background: #F8FAFC; color: #475569; border: 1.5px dashed #94A3B8; }
 .cnt-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; border: 1px solid transparent; }
 
 .sticky-save-bar {
@@ -289,6 +290,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.35; font-weight: 700; text-wrap: bala
 .cls-st-exam-ok { background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; }
 .cls-st-exam-wait { background: #FFF1F2; color: #BE123C; border: 1px solid #FECDD3; }
 .cls-st-none { background: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
+.cls-st-wait-pend { background: #F8FAFC; color: #64748B; border: 1px dashed #94A3B8; }
 .cls-png-foot { font-size: 0.74rem; color: #475569; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 10px; text-align: center; }
 
 .subtab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; background: rgba(15, 23, 42, 0.06); border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.65); }

@@ -93,8 +93,10 @@ async function loadBoard() {
 
     const reports = res.reports || [];
     const total = reports.length;
-    const avgRate = total > 0
-      ? Math.round((reports.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / total) * 10) / 10
+    // คำนวณค่าเฉลี่ยเฉพาะนักเรียนที่มีงานตรวจแล้ว [F1]
+    const graded = reports.filter((r) => Number((r.summary && r.summary.total_countable) || 0) > 0);
+    const avgRate = graded.length > 0
+      ? Math.round((graded.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / graded.length) * 10) / 10
       : 0;
 
     // คัดเฉพาะ 3 กลุ่มด้านบวก (ไม่แสดงชื่อคนติดแดงหน้าห้อง)
