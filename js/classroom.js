@@ -1,5 +1,5 @@
 // ============================================================================
-// MathPulse ป.4-6 — Stage 5: Classroom TV Positive Board Controller (16:9)
+// MathPulse ป.4-6 — v3.0 Classroom TV Positive Recognition Board (16:9)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getToken } from './api.js?v=2.11';
@@ -18,15 +18,13 @@ const tv = {
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function showTvError(msg) {
   const el = $('tv-error');
+  if (!el) return;
   el.textContent = msg || '';
   el.classList.toggle('hidden', !msg);
 }
@@ -81,7 +79,7 @@ async function loadBoard() {
   showTvError('');
   if (!tv.activeTerm || !tv.classId) return;
   const seq = ++tv.loadSeq;
-  $('tv-sub').textContent = 'กำลังอัปเดตบอร์ด...';
+  $('tv-sub').textContent = 'กำลังอัปเดตบอร์ด…';
 
   try {
     const res = await apiCall('get_weekly_class_report', {
@@ -93,23 +91,55 @@ async function loadBoard() {
 
     const reports = res.reports || [];
     const total = reports.length;
-    // คำนวณค่าเฉลี่ยเฉพาะนักเรียนที่มีงานตรวจแล้ว [F1]
-    const graded = reports.filter((r) => Number((r.summary && r.summary.total_countable) || 0) > 0);
-    const avgRate = graded.length > 0
-      ? Math.round((graded.reduce((acc, r) => acc + Number(r.summary.completion_rate || 0), 0) / graded.length) * 10) / 10
+
+    let doneMarks = 0;
+    let partialMarks = 0;
+    let missedMarks = 0;
+
+    reports.forEach((r) => {
+      const asgs = r.assignments || [];
+      if (asgs.length > 0) {
+        asgs.forEach((a) => {
+          if (a.status === 'done') doneMarks++;
+          else if (a.status === 'incomplete') partialMarks++;
+          else if (a.status === 'missing') missedMarks++;
+        });
+      } else if (r.summary && Number(r.summary.total_countable || 0) > 0) {
+        const d = Number(r.summary.done_count || 0);
+        const tot = Number(r.summary.total_countable || 0);
+        doneMarks += d;
+        missedMarks += Math.max(0, tot - d);
+      }
+    });
+
+    const totalMarks = doneMarks + partialMarks + missedMarks;
+    const avgRate = totalMarks > 0
+      ? Math.round(((doneMarks + 0.5 * partialMarks) / totalMarks) * 100)
       : 0;
 
-    // คัดเฉพาะ 3 กลุ่มด้านบวก (ไม่แสดงชื่อคนติดแดงหน้าห้อง)
-    const perfectList = reports.filter((r) => r.summary.total_countable > 0 && r.summary.done_count === r.summary.total_countable);
-    const improvedList = reports.filter((r) => r.summary.prev_week_rate !== null && r.summary.prev_week_rate !== undefined && r.summary.completion_rate > r.summary.prev_week_rate);
+    const wDone = totalMarks > 0 ? (doneMarks / totalMarks) * 100 : 0;
+    const wPart = totalMarks > 0 ? (partialMarks / totalMarks) * 100 : 0;
+    const wLow = totalMarks > 0 ? (missedMarks / totalMarks) * 100 : 0;
+
+    const perfectList = reports.filter((r) => r.summary && Number(r.summary.total_countable || 0) > 0 && Number(r.summary.done_count || 0) === Number(r.summary.total_countable || 0));
+    const improvedList = reports.filter((r) => r.summary && r.summary.prev_week_rate !== null && r.summary.prev_week_rate !== undefined && Number(r.summary.completion_rate || 0) > Number(r.summary.prev_week_rate));
     const retakeList = reports.filter((r) => (r.retakes_passed_this_week || []).length > 0);
 
     $('tv-heading').textContent = `ห้อง ${res.room_name} · สัปดาห์ที่ ${tv.weekNumber} (${CONFIG.SCHOOL_NAME})`;
     $('tv-sub').textContent = `${tv.activeTerm.name} · นักเรียนทั้งหมด ${total} คน`;
 
     $('tv-rate-big').textContent = `${avgRate}%`;
-    $('tv-progress-fill').style.width = `${Math.min(100, Math.max(0, avgRate))}%`;
+    $('tv-seg-done').style.width = `${wDone.toFixed(2)}%`;
+    $('tv-seg-part').style.width = `${wPart.toFixed(2)}%`;
+    $('tv-seg-low').style.width = `${wLow.toFixed(2)}%`;
     $('tv-progress-bar').setAttribute('aria-valuenow', String(avgRate));
+
+    const legendEl = $('tv-bar-legend');
+    if (legendEl) {
+      legendEl.textContent = totalMarks > 0
+        ? `ทำเรียบร้อย ${doneMarks} ครั้ง · ทำบ้าง ${partialMarks} ครั้ง · ยังไม่ลงมือทำ ${missedMarks} ครั้ง`
+        : 'กำลังรอข้อมูลเช็กงานประจำสัปดาห์นี้';
+    }
 
     $('tv-perfect-count').textContent = `${perfectList.length} คน`;
     $('tv-retake-count').textContent = `${retakeList.length} คน`;
@@ -120,21 +150,21 @@ async function loadBoard() {
 
     $('col-perfect-list').innerHTML = perfectList.length > 0
       ? perfectList.map((r) => `<span class="tv-chip tv-chip-green tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)}</span>`).join('')
-      : `<div class="tv-empty">มาร่วมกันทำงานให้ครบ 100% เพื่อขึ้นบอร์ดสัปดาห์นี้กันนะครับ!</div>`;
+      : `<div class="tv-empty">มาร่วมกันทำงานให้ครบสม่ำเสมอเพื่อขึ้นบอร์ดสัปดาห์นี้กันนะครับ</div>`;
 
     $('col-improved-list').innerHTML = improvedList.length > 0
       ? improvedList.map((r) => {
-          const gain = Math.round((r.summary.completion_rate - r.summary.prev_week_rate) * 10) / 10;
+          const gain = Math.round((Number(r.summary.completion_rate || 0) - Number(r.summary.prev_week_rate || 0)) * 10) / 10;
           return `<span class="tv-chip tv-chip-blue tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)} (+${gain}%)</span>`;
         }).join('')
-      : `<div class="tv-empty">สัปดาห์หน้าใครทำงานเพิ่มขึ้นจากสัปดาห์นี้ ชื่อจะมาขึ้นช่องนี้ทันที!</div>`;
+      : `<div class="tv-empty">สัปดาห์หน้าใครมีความสม่ำเสมอเพิ่มขึ้นจากสัปดาห์นี้ ชื่อจะมาขึ้นช่องนี้ทันที</div>`;
 
     $('col-retake-list').innerHTML = retakeList.length > 0
       ? retakeList.map((r) => {
           const topic = r.retakes_passed_this_week[0].topic;
           return `<span class="tv-chip tv-chip-gold tabular">${String(r.student.seat_no).padStart(2, '0')} ${escapeHtml(r.student.nickname)} · ${escapeHtml(topic)}</span>`;
         }).join('')
-      : `<div class="tv-empty">ใครแก้ข้อสอบผ่านสัปดาห์นี้ ชื่อจะขึ้นบอร์ดเกียรติยศช่องนี้ทันทีครับ!</div>`;
+      : `<div class="tv-empty">ใครแก้ข้อสอบผ่านสัปดาห์นี้ ชื่อจะขึ้นบอร์ดเกียรติยศช่องนี้ทันที</div>`;
   } catch (err) {
     if (seq !== tv.loadSeq) return;
     showTvError(err.message);
@@ -157,6 +187,10 @@ function init() {
     } else {
       document.exitFullscreen().catch(() => {});
     }
+  });
+  window.addEventListener('mp:unauthorized', () => {
+    $('tv-app').classList.add('hidden');
+    $('tv-auth-gate').classList.remove('hidden');
   });
   bootTv();
 }

@@ -1,9 +1,10 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.9 Parent Portal (เลขประจำตัวนักเรียนอย่างเดียว + Zero-Blink SWR)
+// MathPulse ป.4-6 — v3.0 Parent Portal (Constructive Habits + Zero-Blink SWR)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
 import { apiCall, getCachedData, setCachedData } from './api.js?v=2.11';
-import { renderWeeklyCardHtml, exportElementToPng } from './card-export.js?v=2.13';
+import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.1';
+import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.1';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
@@ -19,24 +20,28 @@ function escapeHtml(str) {
 
 function showError(msg) {
   const isReportOpen = !$('parent-report-view').classList.contains('hidden');
-  const loginErr = $('parent-error'), reportErr = $('parent-report-error');
+  const loginErr = $('parent-error');
+  const reportErr = $('parent-report-error');
   if (loginErr) { loginErr.classList.add('hidden'); loginErr.textContent = ''; }
   if (reportErr) { reportErr.classList.add('hidden'); reportErr.textContent = ''; }
   if (!msg) return;
   const target = isReportOpen ? reportErr : loginErr;
-  if (target) { target.textContent = msg; target.classList.remove('hidden'); }
+  if (target) {
+    target.textContent = msg;
+    target.classList.remove('hidden');
+  }
 }
 
 function statusPill(status) {
   const map = {
-    pending: ['st-wait', '⏳ รอตรวจ'],
-    done: ['st-done', '✓ ทำเสร็จแล้ว'],
-    incomplete: ['st-inc', '! ทำไม่ครบ/ต้องแก้'],
-    missing: ['st-miss', '✕ ยังไม่ทำ'],
-    absent: ['st-abs', '– ลา/ขาดเรียน']
+    pending:    ['st-wait', ICON_CLOCK,   'รอคุณครูเช็ก'],
+    done:       ['st-done', ICON_CHECK,   'ทำเรียบร้อย'],
+    incomplete: ['st-inc',  ICON_PARTIAL, 'ทำบ้าง'],
+    missing:    ['st-miss', ICON_MISS,    'ไม่ได้ทำในคาบ'],
+    absent:     ['st-abs',  ICON_ABSENT,  'ลา/ขาดเรียน']
   };
-  const [cls, txt] = map[status] || map.pending;
-  return `<span class="cnt-pill ${cls}">${txt}</span>`;
+  const [cls, icon, txt] = map[status] || map.pending;
+  return `<span class="cnt-pill ${cls}">${icon}<span>${txt}</span></span>`;
 }
 
 async function fetchReport(code, weekNumber = null) {
@@ -55,7 +60,8 @@ async function fetchReport(code, weekNumber = null) {
   } else if (isReportOpen) {
     $('parent-card-mount').innerHTML = `<div class="skeleton" style="min-height:220px;"></div>`;
   } else if (btn) {
-    btn.disabled = true; btn.textContent = 'กำลังค้นหารายงาน...';
+    btn.disabled = true;
+    btn.textContent = 'กำลังค้นหารายงาน…';
   }
 
   try {
@@ -77,7 +83,10 @@ async function fetchReport(code, weekNumber = null) {
     }
     return false;
   } finally {
-    if (!isReportOpen && btn) { btn.disabled = false; btn.textContent = 'ดูรายงานผลการเรียน'; }
+    if (!isReportOpen && btn) {
+      btn.disabled = false;
+      btn.textContent = 'ดูรายงานผลการเรียน';
+    }
   }
 }
 
@@ -92,28 +101,37 @@ function renderParentDashboard(res) {
 
   const wkSelect = $('parent-week-select');
   const weeks = res.available_weeks || [res.term.target_week];
-  wkSelect.innerHTML = weeks.map((w) => `<option value="${w}" ${w === res.term.target_week ? 'selected' : ''}>สัปดาห์ที่ ${w}${w === res.term.current_week ? ' (ล่าสุด)' : ''}</option>`).join('');
+  wkSelect.innerHTML = weeks.map((w) => `
+    <option value="${w}" ${w === res.term.target_week ? 'selected' : ''}>
+      สัปดาห์ที่ ${w}${w === res.term.current_week ? ' (ล่าสุด)' : ''}
+    </option>`).join('');
 
   $('parent-card-mount').innerHTML = renderWeeklyCardHtml(res, CONFIG);
 
-  const asgEl = $('parent-assignments-list'), assignments = res.assignments || [];
+  const asgEl = $('parent-assignments-list');
+  const assignments = res.assignments || [];
   asgEl.innerHTML = assignments.length === 0
     ? `<p class="muted" style="margin:0;">ยังไม่มีการบันทึกงานในสัปดาห์นี้</p>`
     : assignments.map((a) => `
         <div class="score-row" style="padding:10px 0;">
           <div>
-            <div style="font-weight:600;">${escapeHtml(a.title)}</div>
-            <div class="muted" style="font-size:0.82rem;">${a.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'} · ${escapeHtml(a.assigned_date)}</div>
+            <div style="font-weight:700;">${escapeHtml(a.title)}</div>
+            <div class="muted" style="font-size:0.8125rem;">${a.type === 'homework' ? 'การบ้าน' : 'งานในห้อง'} · ${escapeHtml(a.assigned_date)}</div>
           </div>
           <div>${statusPill(a.status)}</div>
         </div>`).join('');
 
   const exEl = $('parent-exams-list');
-  const examsThisWeek = res.exams_this_week || [], pending = res.pending_retakes || [], passedRetakes = res.retakes_passed_this_week || [];
+  const examsThisWeek = res.exams_this_week || [];
+  const pending = res.pending_retakes || [];
+  const passedRetakes = res.retakes_passed_this_week || [];
   const blocks = [];
 
   passedRetakes.forEach((rt) => {
-    blocks.push(`<div class="alert alert-ok" style="margin-bottom:8px;">🎉 <strong>แก้ข้อสอบผ่านแล้ว!</strong> เรื่อง ${escapeHtml(rt.topic)} — ได้ <strong class="tabular">${escapeHtml(rt.score)}/${escapeHtml(rt.max_score)}</strong> (รอบที่ ${escapeHtml(rt.attempt_no)})</div>`);
+    blocks.push(`
+      <div class="alert alert-ok" style="margin-bottom:8px;">
+        <strong>แก้ข้อสอบผ่านแล้ว:</strong> เรื่อง ${escapeHtml(rt.topic)} — ได้ <strong class="tabular">${escapeHtml(rt.score)}/${escapeHtml(rt.max_score)}</strong> (รอบที่ ${escapeHtml(rt.attempt_no)})
+      </div>`);
   });
 
   examsThisWeek.forEach((e) => {
@@ -121,14 +139,14 @@ function renderParentDashboard(res) {
     let badge = `<span class="muted">รอประกาศผล</span>`;
     if (latest) {
       if (latest.is_absent) badge = `<span class="cnt-pill st-abs">ขาดสอบ</span>`;
-      else if (latest.passed) badge = `<span class="cnt-pill st-done tabular">ผ่าน ${latest.score}/${e.max_score} ✓</span>`;
+      else if (latest.passed) badge = `<span class="cnt-pill st-done tabular">ผ่าน ${latest.score}/${e.max_score}</span>`;
       else badge = `<span class="cnt-pill st-inc tabular">ได้ ${latest.score}/${e.max_score} (รอแก้)</span>`;
     }
     blocks.push(`
       <div class="score-row" style="padding:10px 0;">
         <div>
-          <div style="font-weight:600;">${escapeHtml(e.title)}</div>
-          <div class="muted" style="font-size:0.82rem;">เรื่อง ${escapeHtml(e.topic)} · เกณฑ์ผ่าน ${escapeHtml(e.pass_percent)}%</div>
+          <div style="font-weight:700;">${escapeHtml(e.title)}</div>
+          <div class="muted" style="font-size:0.8125rem;">เรื่อง ${escapeHtml(e.topic)} · เกณฑ์ผ่าน ${escapeHtml(e.pass_percent)}%</div>
         </div>
         <div>${badge}</div>
       </div>`);
@@ -137,7 +155,7 @@ function renderParentDashboard(res) {
   if (pending.length > 0) {
     blocks.push(`
       <div class="alert alert-warn" style="margin-top:10px; margin-bottom:0;">
-        <strong>รายการข้อสอบที่ยังรอแก้ (${pending.length} ชุด):</strong>
+        <strong>รายการข้อสอบที่ยังรอซ่อมเสริม (${pending.length} ชุด):</strong>
         <ul style="margin:6px 0 0; padding-left:18px;">
           ${pending.map((q) => `<li>${escapeHtml(q.title || q.exam_title)} — ${q.latest_is_absent ? 'ขาดสอบ' : `ล่าสุด ${escapeHtml(q.latest_score)}/${escapeHtml(q.max_score)}`}</li>`).join('')}
         </ul>
@@ -168,18 +186,26 @@ function init() {
     on('parent-download-png-btn', 'click', async () => {
       const cardEl = $('parent-card-mount').querySelector('.png-card');
       if (!cardEl || !pState.currentReport) return;
-      const btn = $('parent-download-png-btn'), prev = btn.textContent;
-      btn.disabled = true; btn.textContent = 'กำลังสร้างรูป...';
+      const btn = $('parent-download-png-btn');
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้างรูป…';
       try {
-        const st = pState.currentReport.student, wk = pState.currentReport.term.target_week;
-        await exportElementToPng(cardEl, `MathPulse_${st.nickname}_Week${wk}.png`);
-      } catch (err) { showError(err.message); }
-      finally { btn.disabled = false; btn.textContent = prev; }
+        const st = pState.currentReport.student;
+        const wk = pState.currentReport.term.target_week;
+        await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(st.nickname)}_Week${wk}.png`);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
     });
 
     on('parent-logout-btn', 'click', () => {
       localStorage.removeItem(STORAGE_KEY);
-      pState.studentCode = ''; pState.currentReport = null;
+      pState.studentCode = '';
+      pState.currentReport = null;
       $('parent-code-input').value = '';
       $('parent-report-view').classList.add('hidden');
       $('parent-login-view').classList.remove('hidden');
@@ -188,10 +214,13 @@ function init() {
 
     const savedCode = localStorage.getItem(STORAGE_KEY);
     if (savedCode) {
-      const inp = $('parent-code-input'); if (inp) inp.value = savedCode;
+      const inp = $('parent-code-input');
+      if (inp) inp.value = savedCode;
       fetchReport(savedCode);
     }
-  } catch (err) { showError(`ไม่สามารถเริ่มระบบได้ (${err && err.message ? err.message : err})`); }
+  } catch (err) {
+    showError(`ไม่สามารถเริ่มระบบได้ (${err && err.message ? err.message : err})`);
+  }
 }
 
 init();

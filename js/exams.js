@@ -1,28 +1,56 @@
 // ============================================================================
-// MathPulse ป.4-6 — v2.1 Exams & Retake Queue (Fixed [F4]: ล้างแคชรายงานหลังบันทึก)
+// MathPulse ป.4-6 — v3.0 Exams & Retake Queue (Keyboard Nav + Live Summary)
 // ============================================================================
 import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
+import { ICON_TRASH, ICON_CHECK } from './icons.js?v=3.1';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
 export function createExamsController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction }) {
-  const ex = { classId: '', subTab: 'queue', exams: [], attempts: [], retakeQueue: [], currentExamId: '', activeRetakeItem: null, saving: false, loadSeq: 0 };
+  const ex = {
+    classId: '',
+    subTab: 'queue',
+    exams: [],
+    attempts: [],
+    retakeQueue: [],
+    currentExamId: '',
+    saving: false,
+    loadSeq: 0
+  };
 
   function getActiveClasses() {
     const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
     return active.length > 0 ? active : state.classes;
   }
-  function getClassStudents(classId) { return state.students.filter((s) => s.class_id === classId).sort((a, b) => Number(a.seat_no) - Number(b.seat_no)); }
-  function ensureClassSelected() {
-    const list = getActiveClasses();
-    if (!ex.classId || !list.some((c) => c.id === ex.classId)) ex.classId = list.length > 0 ? list[0].id : '';
+
+  function getClassStudents(classId) {
+    return state.students.filter((s) => s.class_id === classId).sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
   }
 
-  function updateQueueBadges(totalCount) {
-    const count = totalCount !== undefined ? totalCount : ex.retakeQueue.length;
-    const navBadge = $('nav-retake-badge'), subBadge = $('sub-retake-badge');
-    if (navBadge) { navBadge.textContent = count > 99 ? '99+' : String(count); navBadge.classList.toggle('hidden', count === 0); }
-    if (subBadge) { subBadge.textContent = String(ex.retakeQueue.length); subBadge.classList.toggle('hidden', ex.retakeQueue.length === 0); }
+  function ensureClassSelected() {
+    const list = getActiveClasses();
+    if (!ex.classId || !list.some((c) => c.id === ex.classId)) {
+      ex.classId = list.length > 0 ? list[0].id : '';
+    }
+  }
+
+  function setGlobalRetakeBadge(globalCount) {
+    const label = globalCount > 99 ? '99+' : String(globalCount);
+    ['nav-retake-badge', 'rail-retake-badge'].forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.textContent = label;
+        el.classList.toggle('hidden', globalCount === 0);
+      }
+    });
+  }
+
+  function setClassRetakeBadge(classCount) {
+    const subBadge = $('sub-retake-badge');
+    if (subBadge) {
+      subBadge.textContent = String(classCount);
+      subBadge.classList.toggle('hidden', classCount === 0);
+    }
   }
 
   async function prefetchBadgeCount() {
@@ -30,22 +58,63 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     try {
       const res = await apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: '' });
       if (res.ok && Array.isArray(res.retake_queue)) {
-        const navBadge = $('nav-retake-badge'), n = res.retake_queue.length;
-        if (navBadge) { navBadge.textContent = n > 99 ? '99+' : String(n); navBadge.classList.toggle('hidden', n === 0); }
+        setGlobalRetakeBadge(res.retake_queue.length);
       }
     } catch (_) { /* silent */ }
   }
 
-  async function loadExamsAndQueue() {
-    ensureClassSelected(); renderClassPills();
-    if (!state.activeTerm) { $('exams-content').innerHTML = `<div class="empty-state">ยังไม่ได้ตั้งค่าภาคเรียน</div>`; return; }
-    if (!ex.classId) { $('exams-content').innerHTML = `<div class="empty-state">ยังไม่มีห้องเรียนที่เปิดใช้งาน</div>`; return; }
+  function attachKeyboardNav(container, selector) {
+    const inputs = Array.from(container.querySelectorAll(selector));
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          for (let j = idx + 1; j < inputs.length; j++) {
+            if (!inputs[j].disabled) {
+              inputs[j].focus();
+              inputs[j].select();
+              return;
+            }
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          for (let j = idx - 1; j >= 0; j--) {
+            if (!inputs[j].disabled) {
+              inputs[j].focus();
+              inputs[j].select();
+              return;
+            }
+          }
+        }
+      });
+    });
+  }
 
-    const seq = ++ex.loadSeq, cacheKey = `ex_${state.activeTerm.id}_${ex.classId}`, cached = getCachedData(cacheKey);
+  async function loadExamsAndQueue() {
+    ensureClassSelected();
+    renderClassPills();
+    if (!state.activeTerm) {
+      $('exams-content').innerHTML = `<div class="empty-state">ยังไม่ได้ตั้งค่าภาคเรียน</div>`;
+      return;
+    }
+    if (!ex.classId) {
+      $('exams-content').innerHTML = `<div class="empty-state">ยังไม่มีห้องเรียนที่เปิดใช้งาน</div>`;
+      return;
+    }
+
+    const seq = ++ex.loadSeq;
+    const cacheKey = `ex_${state.activeTerm.id}_${ex.classId}`;
+    const cached = getCachedData(cacheKey);
     const applyRes = (data) => {
-      ex.exams = data.exams || []; ex.attempts = data.attempts || []; ex.retakeQueue = data.retake_queue || [];
-      if (ex.exams.length > 0 && !ex.exams.some((item) => item.id === ex.currentExamId)) ex.currentExamId = ex.exams[0].id;
-      updateQueueBadges(); renderSubTabs(); renderExamsBody();
+      ex.exams = data.exams || [];
+      ex.attempts = data.attempts || [];
+      ex.retakeQueue = data.retake_queue || [];
+      if (ex.exams.length > 0 && !ex.exams.some((item) => item.id === ex.currentExamId)) {
+        ex.currentExamId = ex.exams[0].id;
+      }
+      setClassRetakeBadge(ex.retakeQueue.length);
+      renderSubTabs();
+      renderExamsBody();
     };
     const prevSig = cached ? JSON.stringify({ e: cached.exams, a: cached.attempts, q: cached.retake_queue }) : '';
     if (cached) applyRes(cached);
@@ -62,35 +131,69 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       if (seq !== ex.loadSeq) return;
       if (!cached) {
         showGlobalError(err.message);
-        $('exams-content').innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ <br/><button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" id="exams-retry-btn">ลองใหม่</button></div>`;
-        const rb = $('exams-retry-btn'); if (rb) rb.addEventListener('click', loadExamsAndQueue);
+        $('exams-content').innerHTML = `
+          <div class="empty-state">
+            โหลดข้อมูลไม่สำเร็จ<br/>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px;" id="exams-retry-btn">ลองใหม่</button>
+          </div>`;
+        const rb = $('exams-retry-btn');
+        if (rb) rb.addEventListener('click', loadExamsAndQueue);
       }
     }
   }
 
   function renderClassPills() {
     const pills = $('exams-class-pills');
-    pills.innerHTML = getActiveClasses().map((c) => `<button type="button" class="pill-btn ${c.id === ex.classId ? 'active' : ''}" data-ex-class="${escapeHtml(c.id)}">${escapeHtml(c.room_name)}</button>`).join('');
-    pills.querySelectorAll('[data-ex-class]').forEach((btn) => btn.addEventListener('click', () => { ex.classId = btn.dataset.exClass; ex.currentExamId = ''; loadExamsAndQueue(); }));
+    if (!pills) return;
+    pills.innerHTML = getActiveClasses().map((c) => `
+      <button type="button" class="pill-btn ${c.id === ex.classId ? 'active' : ''}" data-ex-class="${escapeHtml(c.id)}">
+        ${escapeHtml(c.room_name)}
+      </button>`).join('');
+    pills.querySelectorAll('[data-ex-class]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ex.classId = btn.dataset.exClass;
+        ex.currentExamId = '';
+        loadExamsAndQueue();
+      });
+    });
   }
 
-  function renderSubTabs() { document.querySelectorAll('[data-exam-subtab]').forEach((btn) => btn.classList.toggle('active', btn.dataset.examSubtab === ex.subTab)); }
-  function renderExamsBody() { if (ex.subTab === 'queue') renderRetakeQueue(); else renderScoreEntry(); }
+  function renderSubTabs() {
+    document.querySelectorAll('[data-exam-subtab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.examSubtab === ex.subTab);
+    });
+  }
+
+  function renderExamsBody() {
+    if (ex.subTab === 'queue') renderRetakeQueue();
+    else renderScoreEntry();
+  }
 
   function renderRetakeQueue() {
     const container = $('exams-content');
     if (ex.retakeQueue.length === 0) {
-      container.innerHTML = `<div class="empty-state"><strong style="color:var(--st-done-fg); font-size:1.05rem;">🎉 ไม่มีนักเรียนค้างแก้ข้อสอบในห้องนี้!</strong><p class="muted" style="margin:6px 0 0;">เมื่อกรอกคะแนนสอบแล้วมีนักเรียนไม่ผ่านเกณฑ์หรือขาดสอบ รายชื่อจะมาขึ้นที่คิวนี้อัตโนมัติครับ</p></div>`;
+      container.innerHTML = `
+        <div class="empty-state">
+          <div style="display:inline-flex; align-items:center; gap:6px; color:var(--st-done-fg); font-weight:700; font-size:1.0625rem;">
+            ${ICON_CHECK}
+            <span>ไม่มีนักเรียนค้างแก้ข้อสอบในห้องนี้</span>
+          </div>
+          <p class="muted" style="margin:6px 0 0;">เมื่อกรอกคะแนนสอบแล้วมีนักเรียนไม่ผ่านเกณฑ์หรือขาดสอบ รายชื่อจะมาขึ้นที่คิวนี้อัตโนมัติครับ</p>
+        </div>`;
       return;
     }
-    // จัดกลุ่มคิวแก้ข้อสอบตามชุดข้อสอบ เพื่อให้กรอกคะแนนแก้พร้อมกันหลายคนได้ในหน้าเดียว (v2.14)
+
     const groups = [];
     const groupMap = {};
     ex.retakeQueue.forEach((item, idx) => {
       if (!groupMap[item.exam_id]) {
         groupMap[item.exam_id] = {
-          exam_id: item.exam_id, exam_title: item.exam_title, exam_topic: item.exam_topic,
-          exam_week: item.exam_week, max_score: Number(item.max_score), pass_percent: Number(item.pass_percent || 50),
+          exam_id: item.exam_id,
+          exam_title: item.exam_title,
+          exam_topic: item.exam_topic,
+          exam_week: item.exam_week,
+          max_score: Number(item.max_score),
+          pass_percent: Number(item.pass_percent || 50),
           items: []
         };
         groups.push(groupMap[item.exam_id]);
@@ -102,35 +205,39 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       const minPass = calcMinPass(g.max_score, g.pass_percent);
       const rowsHtml = g.items.map(({ item, idx }) => {
         const prevTxt = item.latest_is_absent
-          ? 'ขาดสอบ'
+          ? 'ขาดสอบรอบแรก'
           : `เดิม ${escapeHtml(item.latest_score)}/${g.max_score} (รอบ ${escapeHtml(item.latest_attempt_no)})`;
-        return `<div class="score-row">
-          <div class="score-stu">
-            <span class="tap-seat tabular">${String(item.seat_no).padStart(2, '0')}</span>
-            <div>
-              <div style="font-weight:600; line-height:1.25;">${escapeHtml(item.nickname)} <span class="muted" style="font-weight:400; font-size:0.78rem;">(${escapeHtml(item.full_name)})</span></div>
-              <div class="muted tabular" style="font-size:0.78rem;">${prevTxt}</div>
+        return `
+          <div class="score-row">
+            <div class="score-stu">
+              <span class="rep-seat-circle tabular">${String(item.seat_no).padStart(2, '0')}</span>
+              <div>
+                <div style="font-weight:700; line-height:1.25;">${escapeHtml(item.nickname)} <span class="muted" style="font-weight:400; font-size:0.8125rem;">(${escapeHtml(item.full_name)})</span></div>
+                <div class="muted tabular" style="font-size:0.8125rem;">${prevTxt}</div>
+              </div>
             </div>
-          </div>
-          <div class="score-controls">
-            <input type="number" inputmode="decimal" step="0.5" min="0" max="${g.max_score}" class="score-input tabular" data-retake-input="${idx}" placeholder="/${g.max_score}" aria-label="คะแนนแก้ของ ${escapeHtml(item.nickname)}" />
-            <span class="live-badge" data-retake-badge="${idx}"><span class="muted" style="font-size:0.78rem;">รอคีย์</span></span>
-          </div>
-        </div>`;
+            <div class="score-controls">
+              <input type="number" inputmode="decimal" step="0.5" min="0" max="${g.max_score}" class="score-input tabular" data-retake-input="${idx}" placeholder="/${g.max_score}" aria-label="คะแนนแก้ของ ${escapeHtml(item.nickname)}" />
+              <span class="live-badge" data-retake-badge="${idx}"><span class="muted" style="font-size:0.8125rem;">รอคีย์</span></span>
+            </div>
+          </div>`;
       }).join('');
-      return `<div class="card" style="padding:0; overflow:hidden; margin-bottom:12px;">
-        <div style="padding:12px 14px; border-bottom:1px solid var(--border-subtle); background:linear-gradient(135deg, rgba(204, 251, 241, 0.42), rgba(224, 242, 254, 0.46));">
-          <div style="font-weight:700; font-size:0.95rem;">[ส.${escapeHtml(g.exam_week)}] ${escapeHtml(g.exam_title)} <span class="muted" style="font-weight:500;">(${g.items.length} คน)</span></div>
-          <div class="muted" style="font-size:0.82rem; margin-top:2px;">เรื่อง ${escapeHtml(g.exam_topic)} · เต็ม <strong class="tabular">${g.max_score}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</div>
-        </div>
-        <div>${rowsHtml}</div>
-      </div>`;
+
+      return `
+        <div class="card" style="padding:0; overflow:hidden; margin-bottom:14px;">
+          <div style="padding:12px 16px; border-bottom:1px solid var(--color-border); background-color:var(--color-surface-subtle);">
+            <div style="font-weight:700; font-size:0.9375rem;">[ส.${escapeHtml(g.exam_week)}] ${escapeHtml(g.exam_title)} <span class="muted" style="font-weight:500;">(${g.items.length} คน)</span></div>
+            <div class="muted" style="font-size:0.8125rem; margin-top:2px;">เรื่อง ${escapeHtml(g.exam_topic)} · เต็ม <strong class="tabular">${g.max_score}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</div>
+          </div>
+          <div>${rowsHtml}</div>
+        </div>`;
     }).join('');
 
     container.innerHTML = `
-      <p class="muted" style="margin:0 0 10px; font-size:0.84rem;">กรอกคะแนนรอบแก้ได้พร้อมกันหลายคน (เว้นว่างไว้สำหรับคนที่ยังไม่สอบแก้) แล้วกดบันทึกครั้งเดียว</p>
+      <p class="muted" style="margin:0 0 10px;">กรอกคะแนนรอบแก้ได้ต่อเนื่องด้วยปุ่ม Enter หรือลูกศรขึ้น/ลง (เว้นว่างไว้สำหรับคนที่ยังไม่สอบแก้)</p>
       ${groupsHtml}
-      <button type="button" id="save-batch-retakes-btn" class="btn btn-primary btn-block">บันทึกคะแนนแก้ข้อสอบทั้งหมด</button>`;
+      <button type="button" id="save-batch-retakes-btn" class="btn btn-primary btn-block">บันทึกคะแนนแก้ข้อสอบทั้งหมด</button>
+    `;
 
     const updateBatchBtnLabel = () => {
       let filled = 0;
@@ -139,29 +246,37 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       if (btn && !ex.saving) btn.textContent = filled > 0 ? `บันทึกคะแนนแก้ที่กรอก (${filled} คน)` : 'บันทึกคะแนนแก้ข้อสอบทั้งหมด';
     };
 
-    container.querySelectorAll('[data-retake-input]').forEach((inp) => inp.addEventListener('input', () => {
-      const idx = Number(inp.dataset.retakeInput), item = ex.retakeQueue[idx];
-      const badgeEl = container.querySelector(`[data-retake-badge="${idx}"]`);
-      if (badgeEl && item) badgeEl.innerHTML = computeLiveBadge(inp.value, false, Number(item.max_score), Number(item.pass_percent || 50));
-      updateBatchBtnLabel();
-    }));
+    container.querySelectorAll('[data-retake-input]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = Number(inp.dataset.retakeInput);
+        const item = ex.retakeQueue[idx];
+        const badgeEl = container.querySelector(`[data-retake-badge="${idx}"]`);
+        if (badgeEl && item) badgeEl.innerHTML = computeLiveBadge(inp.value, false, Number(item.max_score), Number(item.pass_percent || 50));
+        updateBatchBtnLabel();
+      });
+    });
 
-    const batchBtn = $('save-batch-retakes-btn');
-    if (batchBtn) batchBtn.addEventListener('click', saveBatchRetakes);
+    attachKeyboardNav(container, '[data-retake-input]');
+    on('save-batch-retakes-btn', 'click', saveBatchRetakes);
   }
 
   async function saveBatchRetakes() {
     if (ex.saving) return;
     const container = $('exams-content');
     const byExam = {};
-    let totalCount = 0, passedCount = 0;
+    let totalCount = 0;
+    let passedCount = 0;
+
     const inputs = container.querySelectorAll('[data-retake-input]');
     for (const inp of inputs) {
       const raw = inp.value.trim();
       if (raw === '') continue;
-      const idx = Number(inp.dataset.retakeInput), item = ex.retakeQueue[idx];
+      const idx = Number(inp.dataset.retakeInput);
+      const item = ex.retakeQueue[idx];
       if (!item) continue;
-      const maxScore = Number(item.max_score), passPct = Number(item.pass_percent || 50), num = Number(raw);
+      const maxScore = Number(item.max_score);
+      const passPct = Number(item.pass_percent || 50);
+      const num = Number(raw);
       if (isNaN(num) || num < 0 || num > maxScore) {
         inp.focus();
         return showToast(`คะแนนแก้ของ ${item.nickname} (${item.exam_title}) ต้องอยู่ระหว่าง 0–${maxScore}`);
@@ -173,9 +288,14 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     }
     if (totalCount === 0) return showToast('กรุณากรอกคะแนนแก้อย่างน้อย 1 คนก่อนบันทึก');
 
-    const btn = $('save-batch-retakes-btn'), prevLabel = btn.textContent;
-    ex.saving = true; btn.disabled = true; btn.textContent = `กำลังบันทึก ${totalCount} คน...`;
-    let savedTotal = 0, reloaded = false;
+    const btn = $('save-batch-retakes-btn');
+    const prevLabel = btn.textContent;
+    ex.saving = true;
+    btn.disabled = true;
+    btn.textContent = `กำลังบันทึก ${totalCount} คน…`;
+
+    let savedTotal = 0;
+    let reloaded = false;
     const errors = [];
     try {
       for (const examId of Object.keys(byExam)) {
@@ -185,12 +305,13 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         else savedTotal += grp.attempts.length;
       }
       if (savedTotal > 0) {
-        clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_');
+        clearCacheByPrefix('rep_');
+        clearCacheByPrefix('ex_');
       }
       if (errors.length > 0) {
         showGlobalError(`บันทึกสำเร็จ ${savedTotal}/${totalCount} คน · ไม่สำเร็จ: ${errors.join(' | ')}`);
       } else {
-        showToast(passedCount > 0 ? `บันทึกคะแนนแก้ ${savedTotal} คนแล้ว (ผ่านเกณฑ์ ${passedCount} คน 🎉)` : `บันทึกคะแนนแก้ ${savedTotal} คนเรียบร้อยแล้ว ✓`);
+        showToast(passedCount > 0 ? `บันทึกคะแนนแก้ ${savedTotal} คนแล้ว (ผ่านเกณฑ์ ${passedCount} คน)` : `บันทึกคะแนนแก้ ${savedTotal} คนเรียบร้อยแล้ว`);
       }
       if (savedTotal > 0) {
         reloaded = true;
@@ -198,92 +319,146 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         prefetchBadgeCount();
       }
     } catch (err) {
-      if (savedTotal > 0) { reloaded = true; clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); await loadExamsAndQueue(); }
+      if (savedTotal > 0) {
+        reloaded = true;
+        clearCacheByPrefix('rep_');
+        clearCacheByPrefix('ex_');
+        await loadExamsAndQueue();
+      }
       showGlobalError(err.message);
     } finally {
       ex.saving = false;
       const b = $('save-batch-retakes-btn');
-      if (b) { b.disabled = false; if (!reloaded) b.textContent = prevLabel; }
+      if (b) {
+        b.disabled = false;
+        if (!reloaded) b.textContent = prevLabel;
+      }
     }
   }
 
-  function openRetakeSheet(item) {
-    ex.activeRetakeItem = item;
-    const minPass = calcMinPass(item.max_score, item.pass_percent);
-    $('retake-sheet-title').textContent = `แก้ข้อสอบ: ${item.nickname} (เลขที่ ${item.seat_no})`;
-    $('retake-sheet-sub').textContent = `${item.exam_title} · คะแนนเต็ม ${item.max_score} (ต้องได้ ≥ ${minPass} ถึงจะผ่าน)`;
-    $('retake-score-input').value = ''; $('retake-score-input').max = String(item.max_score); $('retake-note-input').value = '';
-    $('retake-sheet').classList.remove('hidden'); $('retake-score-input').focus();
-  }
-  function closeRetakeSheet() { $('retake-sheet').classList.add('hidden'); ex.activeRetakeItem = null; }
-
-  async function handleRetakeSubmit(e) {
-    e.preventDefault();
-    if (!ex.activeRetakeItem || ex.saving) return;
-    const item = ex.activeRetakeItem, rawVal = $('retake-score-input').value.trim();
-    if (rawVal === '') return showToast('กรุณากรอกคะแนนรอบแก้');
-    const score = Number(rawVal), note = $('retake-note-input').value.trim();
-    if (isNaN(score) || score < 0 || score > item.max_score) return showToast(`กรุณากรอกคะแนนระหว่าง 0 ถึง ${item.max_score}`);
-    const btn = $('retake-submit-btn'), prevLabel = btn.textContent;
-    ex.saving = true; btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
-    try {
-      const res = await apiCall('save_exam_attempts', { exam_id: item.exam_id, mode: 'retake', attempts: [{ student_id: item.student_id, score, is_absent: false, note }] });
-      if (!res.ok) return showGlobalError(res.error || 'บันทึกคะแนนแก้ไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชหน้ารายงาน [F4]
-      const passed = ((score / item.max_score) * 100) >= item.pass_percent;
-      closeRetakeSheet();
-      showToast(passed ? `เยี่ยมมาก! ${item.nickname} แก้ข้อสอบผ่านแล้ว ✓` : `บันทึกคะแนนรอบแก้ของ ${item.nickname} แล้ว`);
-      await loadExamsAndQueue();
-    } catch (err) { showGlobalError(err.message); }
-    finally { ex.saving = false; btn.disabled = false; btn.textContent = prevLabel; }
+  function updateScoreEntrySummary(container, students, maxScore, passPct) {
+    const strip = $('exam-live-summary');
+    if (!strip) return;
+    let entered = 0, passed = 0, retake = 0, absent = 0;
+    students.forEach((st) => {
+      const absBtn = container.querySelector(`[data-abs-toggle="${st.id}"]`);
+      const inp = container.querySelector(`[data-score-input="${st.id}"]`);
+      if (absBtn && absBtn.classList.contains('active')) {
+        absent++;
+        entered++;
+      } else if (inp && inp.value.trim() !== '') {
+        const num = Number(inp.value.trim());
+        if (!isNaN(num) && num >= 0 && num <= maxScore) {
+          entered++;
+          if (((num / maxScore) * 100) >= passPct) passed++;
+          else retake++;
+        }
+      }
+    });
+    strip.innerHTML = `
+      <span class="cnt-pill st-abs tabular">บันทึกแล้ว ${entered}/${students.length} คน</span>
+      <span class="cnt-pill st-done tabular">ผ่านเกณฑ์ ${passed}</span>
+      <span class="cnt-pill st-inc tabular">รอแก้ ${retake}</span>
+      ${absent > 0 ? `<span class="cnt-pill st-abs tabular">ขาดสอบ ${absent}</span>` : ''}
+    `;
   }
 
   function renderScoreEntry() {
-    const container = $('exams-content'), students = getClassStudents(ex.classId);
-    if (students.length === 0) { container.innerHTML = `<div class="empty-state">ยังไม่มีรายชื่อนักเรียนในห้องนี้</div>`; return; }
+    const container = $('exams-content');
+    const students = getClassStudents(ex.classId);
+    if (students.length === 0) {
+      container.innerHTML = `<div class="empty-state">ยังไม่มีรายชื่อนักเรียนในห้องนี้</div>`;
+      return;
+    }
     if (ex.exams.length === 0) {
-      container.innerHTML = `<div class="empty-state"><p style="margin:0 0 12px;">ยังไม่มีรายการสอบของห้องนี้</p><button type="button" class="btn btn-primary" id="empty-new-exam-btn">+ สร้างรายการสอบแรก</button></div>`;
-      const nb = $('empty-new-exam-btn'); if (nb) nb.addEventListener('click', openNewExamSheet);
+      container.innerHTML = `
+        <div class="empty-state">
+          <p style="margin:0 0 12px;">ยังไม่มีรายการสอบของห้องนี้</p>
+          <button type="button" class="btn btn-primary" id="empty-new-exam-btn">สร้างรายการสอบแรก</button>
+        </div>`;
+      const nb = $('empty-new-exam-btn');
+      if (nb) nb.addEventListener('click', openNewExamSheet);
       return;
     }
 
     const currentExam = ex.exams.find((item) => item.id === ex.currentExamId) || ex.exams[0];
     ex.currentExamId = currentExam.id;
-    const maxScore = Number(currentExam.max_score), passPct = Number(currentExam.pass_percent || 50), minPass = calcMinPass(maxScore, passPct);
-    const initMap = {}; ex.attempts.filter((a) => a.exam_id === currentExam.id && Number(a.attempt_no) === 1).forEach((a) => { initMap[a.student_id] = a; });
+    const maxScore = Number(currentExam.max_score);
+    const passPct = Number(currentExam.pass_percent || 50);
+    const minPass = calcMinPass(maxScore, passPct);
+
+    const initMap = {};
+    ex.attempts.filter((a) => a.exam_id === currentExam.id && Number(a.attempt_no) === 1).forEach((a) => {
+      initMap[a.student_id] = a;
+    });
 
     container.innerHTML = `
-      <div class="card" style="padding:12px 14px;">
-        <div class="form-group" style="margin-bottom:8px;">
+      <div class="card card-compact">
+        <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label" for="exam-select">เลือกรายการสอบ</label>
-          <select id="exam-select" class="form-select">${ex.exams.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === currentExam.id ? 'selected' : ''}>[ส.${escapeHtml(item.week_number)}] ${escapeHtml(item.title)} — เต็ม ${escapeHtml(item.max_score)} (ผ่าน ${escapeHtml(item.pass_percent)}%)</option>`).join('')}</select>
+          <select id="exam-select" class="form-select">
+            ${ex.exams.map((item) => `
+              <option value="${escapeHtml(item.id)}" ${item.id === currentExam.id ? 'selected' : ''}>
+                [ส.${escapeHtml(item.week_number)}] ${escapeHtml(item.title)} — เต็ม ${escapeHtml(item.max_score)} (ผ่าน ${escapeHtml(item.pass_percent)}%)
+              </option>`).join('')}
+          </select>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <p class="muted" style="margin:0; font-size:0.85rem;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
-          <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">ลบข้อสอบ</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <p class="muted" style="margin:0;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
+          <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">${ICON_TRASH}<span>ลบข้อสอบ</span></button>
+        </div>
+        <div id="exam-live-summary" class="counts-row" style="padding-top:8px; border-top:1px solid var(--color-border);"></div>
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div id="exam-score-rows">
+          ${students.map((st) => {
+            const rec = initMap[st.id];
+            const isAbs = rec && (String(rec.is_absent) === 'true' || rec.is_absent === true);
+            const scoreVal = (!isAbs && rec && rec.score !== '' && rec.score !== null && rec.score !== undefined) ? rec.score : '';
+            return `
+              <div class="score-row">
+                <div class="score-stu">
+                  <span class="rep-seat-circle tabular">${String(st.seat_no).padStart(2, '0')}</span>
+                  <div>
+                    <div style="font-weight:700; line-height:1.25;">${escapeHtml(st.nickname)}</div>
+                    <div class="muted" style="font-size:0.8125rem;">${escapeHtml(st.full_name)}</div>
+                  </div>
+                </div>
+                <div class="score-controls">
+                  <input type="number" inputmode="decimal" step="0.5" min="0" max="${maxScore}" class="score-input tabular" data-score-input="${escapeHtml(st.id)}" value="${escapeHtml(scoreVal)}" placeholder="/${maxScore}" aria-label="คะแนนของ ${escapeHtml(st.nickname)}" ${isAbs ? 'disabled' : ''} />
+                  <button type="button" class="abs-toggle ${isAbs ? 'active' : ''}" data-abs-toggle="${escapeHtml(st.id)}" aria-pressed="${isAbs ? 'true' : 'false'}">ขาด</button>
+                  <span class="live-badge" data-live-badge="${escapeHtml(st.id)}">${computeLiveBadge(scoreVal, isAbs, maxScore, passPct)}</span>
+                </div>
+              </div>`;
+          }).join('')}
         </div>
       </div>
-      <div class="card" style="padding:0; overflow:hidden;"><div id="exam-score-rows">
-        ${students.map((st) => {
-          const rec = initMap[st.id], isAbs = rec && (String(rec.is_absent) === 'true' || rec.is_absent === true);
-          const scoreVal = (!isAbs && rec && rec.score !== '' && rec.score !== null && rec.score !== undefined) ? rec.score : '';
-          return `<div class="score-row"><div class="score-stu"><span class="tap-seat tabular">${String(st.seat_no).padStart(2, '0')}</span><div><div style="font-weight:600; line-height:1.25;">${escapeHtml(st.nickname)}</div><div class="muted" style="font-size:0.78rem;">${escapeHtml(st.full_name)}</div></div></div><div class="score-controls"><input type="number" inputmode="decimal" step="0.5" min="0" max="${maxScore}" class="score-input tabular" data-score-input="${escapeHtml(st.id)}" value="${escapeHtml(scoreVal)}" placeholder="/${maxScore}" aria-label="คะแนนของ ${escapeHtml(st.nickname)}" ${isAbs ? 'disabled' : ''} /><button type="button" class="abs-toggle ${isAbs ? 'active' : ''}" data-abs-toggle="${escapeHtml(st.id)}" aria-pressed="${isAbs ? 'true' : 'false'}">ขาด</button><span class="live-badge" data-live-badge="${escapeHtml(st.id)}">${computeLiveBadge(scoreVal, isAbs, maxScore, passPct)}</span></div></div>`;
-        }).join('')}
-      </div></div>
-      <button type="button" id="save-initial-scores-btn" class="btn btn-primary btn-block">บันทึกคะแนนสอบทั้งหมด (${students.length} คน)</button>`;
 
-    $('exam-select').addEventListener('change', (e) => { ex.currentExamId = e.target.value; renderScoreEntry(); });
+      <button type="button" id="save-initial-scores-btn" class="btn btn-primary btn-block">บันทึกคะแนนสอบทั้งหมด (${students.length} คน)</button>
+    `;
+
+    $('exam-select').addEventListener('change', (e) => {
+      ex.currentExamId = e.target.value;
+      renderScoreEntry();
+    });
+
     on('delete-exam-btn', 'click', async () => {
       const delBtn = $('delete-exam-btn');
       if (!delBtn || delBtn.disabled || ex.saving) return;
-      if (!(await confirmAction('ลบรายการสอบนี้?', `ต้องการลบ "${currentExam.title}" และคะแนนสอบ/รอบแก้ทั้งหมดของข้อสอบชุดนี้ใช่หรือไม่?`))) return;
+      if (!(await confirmAction('ลบรายการสอบนี้?', `ต้องการลบ "${currentExam.title}" และคะแนนสอบทั้งหมดของชุดนี้ใช่หรือไม่?`))) return;
       delBtn.disabled = true;
       try {
         const res = await apiCall('delete_exam', { exam_id: currentExam.id });
-        if (!res.ok) { showToast(res.error || 'ลบข้อสอบไม่สำเร็จ'); delBtn.disabled = false; return; }
-        clearCacheByPrefix('ex_'); clearCacheByPrefix('rep_');
+        if (!res.ok) {
+          showToast(res.error || 'ลบข้อสอบไม่สำเร็จ');
+          delBtn.disabled = false;
+          return;
+        }
+        clearCacheByPrefix('ex_');
+        clearCacheByPrefix('rep_');
         ex.currentExamId = '';
-        showToast('ลบรายการสอบเรียบร้อยแล้ว ✓');
+        showToast('ลบรายการสอบเรียบร้อยแล้ว');
         await loadExamsAndQueue();
         prefetchBadgeCount();
       } catch (err) {
@@ -291,73 +466,131 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         delBtn.disabled = false;
       }
     });
-    container.querySelectorAll('[data-score-input]').forEach((inp) => inp.addEventListener('input', () => {
-      const badgeEl = container.querySelector(`[data-live-badge="${inp.dataset.scoreInput}"]`);
-      if (badgeEl) badgeEl.innerHTML = computeLiveBadge(inp.value, false, maxScore, passPct);
-    }));
-    container.querySelectorAll('[data-abs-toggle]').forEach((btn) => btn.addEventListener('click', () => {
-      const stuId = btn.dataset.absToggle, nextAbs = !btn.classList.contains('active');
-      btn.classList.toggle('active', nextAbs); btn.setAttribute('aria-pressed', String(nextAbs));
-      const inp = container.querySelector(`[data-score-input="${stuId}"]`);
-      if (inp) { inp.disabled = nextAbs; if (nextAbs) inp.value = ''; }
-      const badgeEl = container.querySelector(`[data-live-badge="${stuId}"]`);
-      if (badgeEl) badgeEl.innerHTML = computeLiveBadge(inp ? inp.value : '', nextAbs, maxScore, passPct);
-    }));
-    $('save-initial-scores-btn').addEventListener('click', () => saveInitialScores(currentExam, students, maxScore));
+
+    container.querySelectorAll('[data-score-input]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const badgeEl = container.querySelector(`[data-live-badge="${inp.dataset.scoreInput}"]`);
+        if (badgeEl) badgeEl.innerHTML = computeLiveBadge(inp.value, false, maxScore, passPct);
+        updateScoreEntrySummary(container, students, maxScore, passPct);
+      });
+    });
+
+    container.querySelectorAll('[data-abs-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stuId = btn.dataset.absToggle;
+        const nextAbs = !btn.classList.contains('active');
+        btn.classList.toggle('active', nextAbs);
+        btn.setAttribute('aria-pressed', String(nextAbs));
+        const inp = container.querySelector(`[data-score-input="${stuId}"]`);
+        if (inp) {
+          inp.disabled = nextAbs;
+          if (nextAbs) inp.value = '';
+        }
+        const badgeEl = container.querySelector(`[data-live-badge="${stuId}"]`);
+        if (badgeEl) badgeEl.innerHTML = computeLiveBadge(inp ? inp.value : '', nextAbs, maxScore, passPct);
+        updateScoreEntrySummary(container, students, maxScore, passPct);
+      });
+    });
+
+    attachKeyboardNav(container, '[data-score-input]');
+    updateScoreEntrySummary(container, students, maxScore, passPct);
+    on('save-initial-scores-btn', 'click', () => saveInitialScores(currentExam, students, maxScore));
   }
 
   function computeLiveBadge(val, isAbs, maxScore, passPct) {
     if (isAbs) return `<span class="cnt-pill st-abs">ขาดสอบ</span>`;
-    if (val === '' || val === null || val === undefined) return `<span class="muted" style="font-size:0.78rem;">รอคีย์</span>`;
+    if (val === '' || val === null || val === undefined) return `<span class="muted" style="font-size:0.8125rem;">รอคีย์</span>`;
     const num = Number(val);
-    if (isNaN(num) || num < 0 || num > maxScore) return `<span class="cnt-pill st-miss">เกินเต็ม!</span>`;
-    return ((num / maxScore) * 100) >= passPct ? `<span class="cnt-pill st-done">ผ่าน ✓</span>` : `<span class="cnt-pill st-inc">รอแก้ !</span>`;
+    if (isNaN(num) || num < 0 || num > maxScore) return `<span class="cnt-pill st-miss">เกินเต็ม</span>`;
+    return ((num / maxScore) * 100) >= passPct ? `<span class="cnt-pill st-done">ผ่าน</span>` : `<span class="cnt-pill st-inc">รอแก้</span>`;
   }
 
   async function saveInitialScores(currentExam, students, maxScore) {
     if (ex.saving) return;
     const attempts = [];
     for (const st of students) {
-      const absBtn = document.querySelector(`[data-abs-toggle="${st.id}"]`), inp = document.querySelector(`[data-score-input="${st.id}"]`);
+      const absBtn = document.querySelector(`[data-abs-toggle="${st.id}"]`);
+      const inp = document.querySelector(`[data-score-input="${st.id}"]`);
       const isAbsent = absBtn && absBtn.classList.contains('active');
-      if (isAbsent) attempts.push({ student_id: st.id, is_absent: true, score: null });
-      else if (inp && inp.value.trim() !== '') {
+      if (isAbsent) {
+        attempts.push({ student_id: st.id, is_absent: true, score: null });
+      } else if (inp && inp.value.trim() !== '') {
         const num = Number(inp.value.trim());
-        if (isNaN(num) || num < 0 || num > maxScore) return showToast(`คะแนนของ ${st.nickname} ต้องอยู่ระหว่าง 0–${maxScore}`);
+        if (isNaN(num) || num < 0 || num > maxScore) {
+          inp.focus();
+          return showToast(`คะแนนของ ${st.nickname} ต้องอยู่ระหว่าง 0–${maxScore}`);
+        }
         attempts.push({ student_id: st.id, is_absent: false, score: num });
       }
     }
-    if (attempts.length === 0) return showToast('ยังไม่ได้กรอกคะแนนหรือติ๊กขาดสอบ');
-    const btn = $('save-initial-scores-btn'), prevLabel = btn.textContent;
-    ex.saving = true; btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+    if (attempts.length === 0) return showToast('ยังไม่ได้กรอกคะแนนหรือเลือกขาดสอบ');
+
+    const btn = $('save-initial-scores-btn');
+    const prevLabel = btn.textContent;
+    ex.saving = true;
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึก…';
     try {
       const res = await apiCall('save_exam_attempts', { exam_id: currentExam.id, mode: 'initial', attempts });
       if (!res.ok) return showGlobalError(res.error || 'บันทึกคะแนนไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชหน้ารายงาน [F4]
-      showToast(`บันทึกคะแนนสอบ ${attempts.length} คนเรียบร้อยแล้ว ✓`);
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      showToast(`บันทึกคะแนนสอบ ${attempts.length} คนเรียบร้อยแล้ว`);
       await loadExamsAndQueue();
-    } catch (err) { showGlobalError(err.message); }
-    finally { ex.saving = false; btn.disabled = false; btn.textContent = prevLabel; }
+      prefetchBadgeCount();
+    } catch (err) {
+      showGlobalError(err.message);
+    } finally {
+      ex.saving = false;
+      btn.disabled = false;
+      btn.textContent = prevLabel;
+    }
   }
 
   function openNewExamSheet() {
     if (!state.activeTerm) return showToast('กรุณาตั้งค่าภาคเรียนก่อน');
-    $('new-exam-date').value = localTodayIso(); $('new-exam-title').value = ''; $('new-exam-topic').value = ''; $('new-exam-max').value = '10'; $('new-exam-pass').value = '50';
-    $('new-exam-sheet').classList.remove('hidden'); $('new-exam-title').focus();
+    $('new-exam-date').value = localTodayIso();
+    $('new-exam-title').value = '';
+    $('new-exam-topic').value = '';
+    $('new-exam-max').value = '10';
+    $('new-exam-pass').value = '50';
+    $('new-exam-sheet').classList.remove('hidden');
+    $('new-exam-title').focus();
   }
-  function closeNewExamSheet() { $('new-exam-sheet').classList.add('hidden'); }
+
+  function closeNewExamSheet() {
+    $('new-exam-sheet').classList.add('hidden');
+  }
 
   async function handleCreateExamSubmit(e) {
     e.preventDefault();
-    const btn = $('create-exam-submit-btn'), prev = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังสร้าง...';
+    const btn = $('create-exam-submit-btn');
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'กำลังสร้าง…';
     try {
-      const res = await apiCall('create_exam', { class_id: ex.classId, title: $('new-exam-title').value.trim(), topic: $('new-exam-topic').value.trim(), exam_date: $('new-exam-date').value, max_score: Number($('new-exam-max').value), pass_percent: Number($('new-exam-pass').value || 50) });
+      const res = await apiCall('create_exam', {
+        class_id: ex.classId,
+        title: $('new-exam-title').value.trim(),
+        topic: $('new-exam-topic').value.trim(),
+        exam_date: $('new-exam-date').value,
+        max_score: Number($('new-exam-max').value),
+        pass_percent: Number($('new-exam-pass').value || 50)
+      });
       if (!res.ok) return showGlobalError(res.error || 'สร้างข้อสอบไม่สำเร็จ');
-      clearCacheByPrefix('rep_'); clearCacheByPrefix('ex_'); // ล้างแคชรายงาน [F4]
-      ex.currentExamId = res.exam.id; ex.subTab = 'scores'; closeNewExamSheet();
-      showToast('สร้างรายการสอบเรียบร้อยแล้ว ✓'); await loadExamsAndQueue();
-    } catch (err) { showGlobalError(err.message); }
-    finally { btn.disabled = false; btn.textContent = prev; }
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      ex.currentExamId = res.exam.id;
+      ex.subTab = 'scores';
+      closeNewExamSheet();
+      showToast('สร้างรายการสอบเรียบร้อยแล้ว');
+      await loadExamsAndQueue();
+    } catch (err) {
+      showGlobalError(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prev;
+    }
   }
 
   function bindEvents() {
@@ -365,16 +598,18 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     on('close-exam-sheet-btn', 'click', closeNewExamSheet);
     on('new-exam-sheet', 'click', (e) => { if (e.target === $('new-exam-sheet')) closeNewExamSheet(); });
     on('new-exam-form', 'submit', handleCreateExamSubmit);
-    on('close-retake-sheet-btn', 'click', closeRetakeSheet);
-    on('retake-sheet', 'click', (e) => { if (e.target === $('retake-sheet')) closeRetakeSheet(); });
-    on('retake-form', 'submit', handleRetakeSubmit);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      const ns = $('new-exam-sheet'), rs = $('retake-sheet');
+      const ns = $('new-exam-sheet');
       if (ns && !ns.classList.contains('hidden')) closeNewExamSheet();
-      if (rs && !rs.classList.contains('hidden')) closeRetakeSheet();
     });
-    document.querySelectorAll('[data-exam-subtab]').forEach((btn) => btn.addEventListener('click', () => { ex.subTab = btn.dataset.examSubtab; renderSubTabs(); renderExamsBody(); }));
+    document.querySelectorAll('[data-exam-subtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ex.subTab = btn.dataset.examSubtab;
+        renderSubTabs();
+        renderExamsBody();
+      });
+    });
   }
 
   return { bindEvents, refresh: loadExamsAndQueue, prefetchBadgeCount };

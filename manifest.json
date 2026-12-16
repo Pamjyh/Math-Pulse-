@@ -1,11 +1,11 @@
 {
   "name": "MathPulse ป.4–6",
   "short_name": "MathPulse",
-  "description": "ระบบบันทึกและรายงานผลการเรียนคณิตศาสตร์ ป.4–6",
+  "description": "ระบบบันทึกและติดตามความสม่ำเสมอในการทำงานและผลการสอบคณิตศาสตร์ ป.4–6",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#EEF2FA",
-  "theme_color": "#EEF2FA",
+  "background_color": "#F5F6F8",
+  "theme_color": "#0F1D33",
   "lang": "th",
   "icons": [
     {
