@@ -1,0 +1,62 @@
+// ============================================================================
+// MathPulse ป.4-6 — v3.2 Service Worker (Instant App Shell SWR Cache)
+// ============================================================================
+const SW_CACHE = 'mathpulse-shell-v3.2';
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './parent.html',
+  './classroom.html',
+  './css/styles.css?v=3.2',
+  './js/config.js?v=2.4',
+  './js/api.js?v=3.2',
+  './js/icons.js?v=3.2',
+  './js/csv-utils.js?v=2.4',
+  './js/card-export.js?v=3.2',
+  './js/daily.js?v=3.2',
+  './js/exams.js?v=3.2',
+  './js/reports.js?v=3.2',
+  './js/teacher.js?v=3.2',
+  './js/parent.js?v=3.2',
+  './js/classroom.js?v=3.2',
+  './icon.svg',
+  './manifest.json',
+  './manifest-parent.json'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SW_CACHE).then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== SW_CACHE).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // ปล่อยผ่าน Google Apps Script และ CDN ภายนอก (ยกเว้น Google Fonts ที่เบราว์เซอร์แคชอยู่แล้ว)
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(SW_CACHE).then((cache) => cache.put(req, clone));
+        }
+        return res;
+      }).catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
+});

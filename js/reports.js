@@ -3,16 +3,16 @@
 // เน้นความสม่ำเสมอในการทำงานและคัดกรองกลุ่มไม่ค่อยทำ/ไม่ได้ทำโดยไม่เพิ่มภาระตรวจย้อนหลัง
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.2';
 import {
   renderWeeklyCardHtml, renderClassSummaryCardHtml, renderHabitBarHtml,
   getHabitTierMeta, formatThaiShortDate, exportElementToPng, safeFileSlug
-} from './card-export.js?v=3.1';
+} from './card-export.js?v=3.2';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 import {
   ICON_SEARCH, ICON_SHARE, ICON_COPY, ICON_IMG, ICON_DOWNLOAD,
   ICON_PRINT, ICON_CHECK, ICON_PARTIAL, ICON_MISS
-} from './icons.js?v=3.1';
+} from './icons.js?v=3.2';
 
 const ALL_CLASSES_ID = '__ALL__';
 const TAG_LABEL = { needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
@@ -125,20 +125,26 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
 
     const seq = ++rep.loadSeq;
     let hasAllCached = true;
+    let allFresh = true;
     targetClasses.forEach((cls) => {
-      const cAsg = getCachedData(`asg_${state.activeTerm.id}_${cls.id}`);
-      const cEx = getCachedData(`ex_${state.activeTerm.id}_${cls.id}`);
+      const asgKey = `asg_${state.activeTerm.id}_${cls.id}`;
+      const exKey = `ex_${state.activeTerm.id}_${cls.id}`;
+      const cAsg = getCachedData(asgKey);
+      const cEx = getCachedData(exKey);
       if (cAsg && cEx) {
         rep.rawByClass[cls.id] = { asgRes: cAsg, exRes: cEx };
+        if (!isCacheFresh(asgKey) || !isCacheFresh(exKey)) allFresh = false;
       } else {
         delete rep.rawByClass[cls.id];
         hasAllCached = false;
+        allFresh = false;
       }
     });
 
     if (hasAllCached) {
       computePeriodReport();
       renderReportsBody();
+      if (allFresh) return;
     } else {
       $('reports-content').innerHTML = `<div class="skeleton" style="min-height:220px;"></div>`;
     }
@@ -996,7 +1002,7 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
     btn.disabled = true;
     btn.textContent = 'กำลังสร้างรูป PNG…';
     try {
-      const outcome = await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}.png`);
+      const outcome = await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}_4x3.png`, { forceWidth: 960, forceHeight: 720 });
       if (outcome === 'shared') showToast('แชร์รูปสรุปเรียบร้อยแล้ว');
       else if (outcome === 'downloaded') showToast('บันทึกรูปสรุป PNG เรียบร้อย พร้อมส่งเข้า LINE');
     } catch (err) {

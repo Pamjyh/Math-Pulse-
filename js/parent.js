@@ -2,9 +2,9 @@
 // MathPulse ป.4-6 — v3.0 Parent Portal (Constructive Habits + Zero-Blink SWR)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, setCachedData } from './api.js?v=2.11';
-import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.1';
-import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.1';
+import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=3.2';
+import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.2';
+import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.2';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
@@ -57,6 +57,7 @@ async function fetchReport(code, weekNumber = null) {
     pState.studentCode = code;
     pState.currentReport = cached;
     renderParentDashboard(cached);
+    if (isCacheFresh(cacheKey)) return true;
   } else if (isReportOpen) {
     $('parent-card-mount').innerHTML = `<div class="skeleton" style="min-height:220px;"></div>`;
   } else if (btn) {
@@ -211,6 +212,10 @@ function init() {
       $('parent-login-view').classList.remove('hidden');
       showError('');
     });
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
 
     const savedCode = localStorage.getItem(STORAGE_KEY);
     if (savedCode) {

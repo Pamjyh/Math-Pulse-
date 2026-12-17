@@ -2,10 +2,10 @@
 // MathPulse ป.4-6 — v3.0 Teacher Controller (Left Rail + Mobile Shell)
 // ============================================================================
 import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getToken, setToken, clearToken, getCachedData, setCachedData, clearAppCache } from './api.js?v=2.11';
-import { createDailyController } from './daily.js?v=3.1';
-import { createExamsController } from './exams.js?v=3.1';
-import { createReportsController } from './reports.js?v=3.1';
+import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=3.2';
+import { createDailyController } from './daily.js?v=3.2';
+import { createExamsController } from './exams.js?v=3.2';
+import { createReportsController } from './reports.js?v=3.2';
 
 const state = {
   activeTerm: null,
@@ -104,10 +104,41 @@ const examsCtrl = createExamsController(sharedCtx);
 const reportsCtrl = createReportsController(sharedCtx);
 
 function setWeekBadges(text) {
-  ['header-week-badge', 'rail-week-badge'].forEach((id) => {
+  ['header-week-badge', 'rail-week-badge', 'expand-week-badge'].forEach((id) => {
     const el = $(id);
     if (el) el.textContent = text;
   });
+}
+
+const RAIL_STORAGE_KEY = 'mp_rail_collapsed';
+function applyRailCollapsed(collapsed) {
+  const shell = $('app-shell');
+  if (!shell) return;
+  shell.classList.toggle('rail-collapsed', Boolean(collapsed));
+  try { localStorage.setItem(RAIL_STORAGE_KEY, collapsed ? '1' : '0'); } catch (_) { /* ignore */ }
+}
+
+function prefetchWorkspaceInBackground() {
+  if (!state.activeTerm || state.classes.length === 0) return;
+  const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
+  const targets = active.length > 0 ? active : state.classes;
+  // อุ่นแคชห้องเรียนที่เปิดใช้งานแบบเบื้องหลัง เพื่อเปิดแท็บรายงานและสอบได้ทันทีใน 0ms
+  setTimeout(() => {
+    targets.forEach((cls) => {
+      const asgKey = `asg_${state.activeTerm.id}_${cls.id}`;
+      const exKey = `ex_${state.activeTerm.id}_${cls.id}`;
+      if (!isCacheFresh(asgKey)) {
+        apiCall('get_assignments', { term_id: state.activeTerm.id, class_id: cls.id })
+          .then((r) => { if (r && r.ok) setCachedData(asgKey, r); })
+          .catch(() => {});
+      }
+      if (!isCacheFresh(exKey)) {
+        apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: cls.id })
+          .then((r) => { if (r && r.ok) setCachedData(exKey, r); })
+          .catch(() => {});
+      }
+    });
+  }, 450);
 }
 
 function showLoginView() {
@@ -135,6 +166,7 @@ function applyBootstrap(res, isInitialLoad = false) {
     else {
       switchTab(state.activeTab || 'daily', true);
       examsCtrl.prefetchBadgeCount();
+      prefetchWorkspaceInBackground();
     }
   }
 }
@@ -146,6 +178,7 @@ async function loadBootstrap(forceFresh = false) {
   if (cached) {
     prevSig = JSON.stringify({ t: cached.active_term, s: cached.students });
     applyBootstrap(cached, true);
+    if (!forceFresh && isCacheFresh('bootstrap')) return true;
   } else {
     setWeekBadges('กำลังโหลด…');
     $('daily-content').innerHTML = '<div class="skeleton" style="min-height:200px;"></div>';
@@ -541,6 +574,13 @@ function init() {
     on('rail-sync-btn', 'click', handleManualSync);
     on('logout-btn', 'click', handleLogout);
     on('rail-logout-btn', 'click', handleLogout);
+    on('rail-collapse-btn', 'click', () => applyRailCollapsed(true));
+    on('rail-expand-btn', 'click', () => applyRailCollapsed(false));
+    if (localStorage.getItem(RAIL_STORAGE_KEY) === '1') applyRailCollapsed(true);
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
     on('term-form', 'submit', handleSaveTerm);
     on('preview-import-btn', 'click', handlePreviewImport);
     on('confirm-import-btn', 'click', handleConfirmImport);

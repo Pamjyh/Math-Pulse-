@@ -1,8 +1,8 @@
 // ============================================================================
 // MathPulse ป.4-6 — v3.0 Exams & Retake Queue (Keyboard Nav + Live Summary)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
-import { ICON_TRASH, ICON_CHECK } from './icons.js?v=3.1';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.2';
+import { ICON_TRASH, ICON_CHECK } from './icons.js?v=3.2';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -117,8 +117,12 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       renderExamsBody();
     };
     const prevSig = cached ? JSON.stringify({ e: cached.exams, a: cached.attempts, q: cached.retake_queue }) : '';
-    if (cached) applyRes(cached);
-    else $('exams-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
+    if (cached) {
+      applyRes(cached);
+      if (isCacheFresh(cacheKey)) return;
+    } else {
+      $('exams-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
+    }
 
     try {
       const res = await apiCall('get_exams_and_queue', { term_id: state.activeTerm.id, class_id: ex.classId });

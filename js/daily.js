@@ -1,11 +1,11 @@
 // ============================================================================
 // MathPulse ป.4-6 — v3.0 Daily Participation Check (Stamp Palette + Auto-Save)
 // ============================================================================
-import { apiCall, getCachedData, setCachedData, clearCacheByPrefix } from './api.js?v=2.11';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.2';
 import {
   ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK,
   ICON_TAG, ICON_TRASH, ICON_BOLT, ICON_RESET, statusSvgIcon
-} from './icons.js?v=3.1';
+} from './icons.js?v=3.2';
 
 const STATUS_META = {
   pending:    { label: 'รอเช็ก',       cls: 'st-wait' },
@@ -263,8 +263,12 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     const cached = getCachedData(cacheKey);
     const prevSig = cached ? JSON.stringify({ a: cached.assignments, s: cached.submissions }) : '';
 
-    if (cached) applyAssignmentsResponse(cached);
-    else $('daily-content').innerHTML = `<div class="skeleton" style="min-height:220px;"></div>`;
+    if (cached) {
+      applyAssignmentsResponse(cached);
+      if (isCacheFresh(cacheKey)) return;
+    } else {
+      $('daily-content').innerHTML = `<div class="skeleton" style="min-height:220px;"></div>`;
+    }
 
     try {
       const res = await apiCall('get_assignments', { term_id: state.activeTerm.id, class_id: daily.classId });

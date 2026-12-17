@@ -1,7 +1,22 @@
 // ============================================================================
 // MathPulse ป.4-6 — v3.0 Constructive Participation PNG Cards (Single + Group)
 // ============================================================================
-import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_STAR, ICON_ALERT } from './icons.js?v=3.1';
+import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_STAR, ICON_ALERT } from './icons.js?v=3.2';
+
+let html2canvasPromise = null;
+function ensureHtml2Canvas() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  if (html2canvasPromise) return html2canvasPromise;
+  html2canvasPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+    s.async = true;
+    s.onload = () => (window.html2canvas ? resolve(window.html2canvas) : reject(new Error('โหลดตัวสร้างรูปไม่สำเร็จ')));
+    s.onerror = () => reject(new Error('เชื่อมต่อเพื่อโหลดตัวสร้างรูปไม่สำเร็จ'));
+    document.head.appendChild(s);
+  });
+  return html2canvasPromise;
+}
 
 export function safeFileSlug(str) {
   return String(str ?? '')
@@ -252,7 +267,9 @@ export function renderClassSummaryCardHtml(
     const shown = workTitles.slice(0, 4).join(', ') + (workTitles.length > 4 ? ` (+อีก ${workTitles.length - 4})` : '');
     metaLines.push(`<div><strong>ชิ้นงานในช่วงนี้ (${workTitles.length} ชิ้น):</strong> ${esc(shown)}</div>`);
   }
-  metaLines.push(`<div><strong>สรุปกลุ่ม (${total} คน):</strong> สม่ำเสมอ ${consistentCnt} · ทำบ้าง ${someCnt} · ไม่ค่อยทำ/ไม่ได้ทำ ${lowCnt}</div>`);
+  metaLines.push(`<div><strong>สรุป (${total} คน):</strong> สม่ำเสมอ ${consistentCnt} · ทำบ้าง ${someCnt} · ไม่ค่อยทำ/ไม่ได้ทำ ${lowCnt}</div>`);
+
+  const gridColsCls = total <= 12 ? '' : (total <= 24 ? 'cols-3' : 'cols-4');
 
   const rowsHtml = list.map((item) => {
     const st = item.student || {};
@@ -262,10 +279,10 @@ export function renderClassSummaryCardHtml(
 
     const statusBadge = h.checkedCount > 0
       ? `<span class="cls-png-st tabular" style="background-color:${tierMeta.bg}; color:${tierMeta.fg}; border-color:${tierMeta.bd};">${esc(tierMeta.label)} ${h.habitScore}%</span>`
-      : `<span class="cls-png-st" style="background-color:#F8FAFC; color:#526075; border-color:#CBD5E1;">รอเช็ก</span>`;
+      : `<span class="cls-png-st" style="background-color:#F8FAFC; color:#525B70; border-color:#CBD5E1;">รอเช็ก</span>`;
 
     const examBadge = pendingExamCnt > 0
-      ? `<span class="cls-png-st tabular" style="background-color:#FFF1F2; color:#9F1239; border-color:#FDA4AF;">แก้สอบ ${pendingExamCnt}</span>`
+      ? `<span class="cls-png-st tabular" style="background-color:#FFF1F2; color:#BE123C; border-color:#FDA4AF;">แก้สอบ ${pendingExamCnt}</span>`
       : '';
 
     const seatText = showRoomTag ? `${esc(st.room_name)}#${esc(st.seat_no)}` : String(st.seat_no).padStart(2, '0');
@@ -282,29 +299,59 @@ export function renderClassSummaryCardHtml(
   }).join('');
 
   return `
-    <div class="png-card" style="line-height:1.5;">
-      <div class="png-card-banner" style="padding:14px 16px;">
+    <div class="png-card png-card-4x3" style="line-height:1.45;">
+      <div class="png-card-banner" style="padding:14px 18px;">
         <div>
           <div class="png-brand">${esc(config.APP_NAME)} · ${esc(config.SCHOOL_NAME)}</div>
-          <div class="png-stu-name" style="font-size:1.125rem;">${esc(scopeTitle)} · ${esc(roomLabel)}</div>
+          <div class="png-stu-name" style="font-size:1.1875rem;">${esc(scopeTitle)} · ${esc(roomLabel)}</div>
           <div class="png-stu-meta tabular">${esc(periodLabel)}${periodRangeText ? ' (' + esc(periodRangeText) + ')' : ''}</div>
         </div>
-        <div class="png-week-pill tabular">${total} คน</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+          <div class="png-week-pill tabular">${total} คน · 4:3</div>
+        </div>
       </div>
-      <div class="png-card-body" style="padding:14px 16px;">
+      <div class="png-card-body">
         <div style="margin-bottom:10px;">${renderHabitBarHtml(totalDone, totalPartial, totalMissed, true)}</div>
         <div class="cls-png-meta-box">${metaLines.join('')}</div>
-        <div class="cls-png-grid">${rowsHtml}</div>
+        <div class="cls-png-grid ${gridColsCls}">${rowsHtml}</div>
         <div class="cls-png-foot">รายงานความสม่ำเสมอในการทำงาน · ผู้ปกครองดูรายละเอียดรายบุคคลได้ที่ลิงก์ผู้ปกครองด้วยเลขประจำตัวนักเรียน</div>
       </div>
     </div>
   `;
 }
 
-export async function exportElementToPng(element, filename) {
-  if (!window.html2canvas) throw new Error('ไม่พบไลบรารี html2canvas');
+export async function exportElementToPng(element, filename, { forceWidth = 0, forceHeight = 0 } = {}) {
+  const html2canvasFn = await ensureHtml2Canvas();
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  const canvas = await window.html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#FFFFFF', logging: false });
+
+  let targetEl = element;
+  let host = null;
+  if (forceWidth > 0 && forceHeight > 0) {
+    host = document.createElement('div');
+    host.style.cssText = `position:fixed; left:-10000px; top:0; width:${forceWidth}px; height:${forceHeight}px; background:#FFFFFF; z-index:-1; pointer-events:none;`;
+    const clone = element.cloneNode(true);
+    clone.style.width = `${forceWidth}px`;
+    clone.style.height = `${forceHeight}px`;
+    clone.style.aspectRatio = 'auto';
+    host.appendChild(clone);
+    document.body.appendChild(host);
+    targetEl = clone;
+  }
+
+  let canvas;
+  try {
+    canvas = await html2canvasFn(targetEl, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#FFFFFF',
+      logging: false,
+      width: forceWidth > 0 ? forceWidth : undefined,
+      height: forceHeight > 0 ? forceHeight : undefined
+    });
+  } finally {
+    if (host && host.parentNode) host.parentNode.removeChild(host);
+  }
+
   const blob = await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('สร้างรูปภาพไม่สำเร็จ'))), 'image/png'));
 
   if (typeof File !== 'undefined' && navigator.canShare) {

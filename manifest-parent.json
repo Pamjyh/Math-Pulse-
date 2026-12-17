@@ -4,8 +4,8 @@
   "description": "รายงานความสม่ำเสมอและผลการเรียนวิชาคณิตศาสตร์ ป.4–6 สำหรับผู้ปกครอง",
   "start_url": "./parent.html",
   "display": "standalone",
-  "background_color": "#F5F6F8",
-  "theme_color": "#0F1D33",
+  "background_color": "#F8F9FA",
+  "theme_color": "#18181B",
   "lang": "th",
   "icons": [
     {
