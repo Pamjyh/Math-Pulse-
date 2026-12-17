@@ -1,25 +1,26 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.2 Service Worker (Instant App Shell SWR Cache)
+// MathFlow ป.4-6 — v3.3 Service Worker (Instant App Shell SWR Cache)
 // ============================================================================
-const SW_CACHE = 'mathpulse-shell-v3.2';
+const SW_CACHE = 'mathflow-shell-v3.3';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './parent.html',
   './classroom.html',
-  './css/styles.css?v=3.2',
-  './js/config.js?v=2.4',
-  './js/api.js?v=3.2',
-  './js/icons.js?v=3.2',
+  './css/styles.css?v=3.3',
+  './js/config.js?v=3.3',
+  './js/api.js?v=3.3',
+  './js/icons.js?v=3.3',
   './js/csv-utils.js?v=2.4',
-  './js/card-export.js?v=3.2',
-  './js/daily.js?v=3.2',
-  './js/exams.js?v=3.2',
-  './js/reports.js?v=3.2',
-  './js/teacher.js?v=3.2',
-  './js/parent.js?v=3.2',
-  './js/classroom.js?v=3.2',
+  './js/card-export.js?v=3.3',
+  './js/daily.js?v=3.3',
+  './js/exams.js?v=3.3',
+  './js/reports.js?v=3.3',
+  './js/teacher.js?v=3.3',
+  './js/parent.js?v=3.3',
+  './js/classroom.js?v=3.3',
   './icon.svg',
+  './apple-touch-icon.png',
   './manifest.json',
   './manifest-parent.json'
 ];
@@ -44,7 +45,6 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // ปล่อยผ่าน Google Apps Script และ CDN ภายนอก (ยกเว้น Google Fonts ที่เบราว์เซอร์แคชอยู่แล้ว)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

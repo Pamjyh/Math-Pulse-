@@ -1,18 +1,18 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 1-Week / 1-Month / Term Work-Habit Analytics
+// MathFlow ป.4-6 — v3.3 1-Week / 1-Month / Term Work-Habit Analytics
 // เน้นความสม่ำเสมอในการทำงานและคัดกรองกลุ่มไม่ค่อยทำ/ไม่ได้ทำโดยไม่เพิ่มภาระตรวจย้อนหลัง
 // ============================================================================
-import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.2';
+import { CONFIG } from './config.js?v=3.3';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
 import {
   renderWeeklyCardHtml, renderClassSummaryCardHtml, renderHabitBarHtml,
   getHabitTierMeta, formatThaiShortDate, exportElementToPng, safeFileSlug
-} from './card-export.js?v=3.2';
+} from './card-export.js?v=3.3';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 import {
   ICON_SEARCH, ICON_SHARE, ICON_COPY, ICON_IMG, ICON_DOWNLOAD,
   ICON_PRINT, ICON_CHECK, ICON_PARTIAL, ICON_MISS
-} from './icons.js?v=3.2';
+} from './icons.js?v=3.3';
 
 const ALL_CLASSES_ID = '__ALL__';
 const TAG_LABEL = { needs_foundation: 'ซ่อมพื้นฐาน', needs_guidance: 'ครูไกด์', improved: 'ดีขึ้น' };
@@ -779,7 +779,7 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
         h.habitScore === null ? '-' : h.habitScore, h.tierLabel, (item.pending_retakes || []).length
       ];
     });
-    downloadCsv(`MathPulse_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}.csv`, headers, rows);
+    downloadCsv(`MathFlow_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}.csv`, headers, rows);
     showToast('ส่งออกไฟล์ CSV (UTF-8 BOM) สำหรับ Excel แล้ว');
   }
 
@@ -1002,7 +1002,7 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
     btn.disabled = true;
     btn.textContent = 'กำลังสร้างรูป PNG…';
     try {
-      const outcome = await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}_4x3.png`, { forceWidth: 960, forceHeight: 720 });
+      const outcome = await exportElementToPng(cardEl, `MathFlow_${safeFileSlug(getRoomDisplayName())}_${safeFileSlug(rep.periodMeta.label)}_4x3.png`, { forceWidth: 960, forceHeight: 720 });
       if (outcome === 'shared') showToast('แชร์รูปสรุปเรียบร้อยแล้ว');
       else if (outcome === 'downloaded') showToast('บันทึกรูปสรุป PNG เรียบร้อย พร้อมส่งเข้า LINE');
     } catch (err) {
@@ -1037,7 +1037,7 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
     btn.textContent = 'กำลังสร้างรูป PNG…';
     try {
       const st = rep.activePreviewItem.student;
-      const outcome = await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(st.room_name)}_${st.seat_no}_${safeFileSlug(st.nickname)}.png`);
+      const outcome = await exportElementToPng(cardEl, `MathFlow_${safeFileSlug(st.room_name)}_${st.seat_no}_${safeFileSlug(st.nickname)}.png`);
       if (outcome === 'shared') showToast('แชร์รูปการ์ดเรียบร้อยแล้ว');
       else if (outcome === 'downloaded') showToast('บันทึกรูปการ์ด PNG เรียบร้อย พร้อมส่งเข้า LINE');
     } catch (err) {

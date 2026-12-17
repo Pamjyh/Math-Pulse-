@@ -1,7 +1,7 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 Constructive Participation PNG Cards (Single + Group)
+// MathFlow ป.4-6 — v3.3 Constructive Participation PNG Cards (Single + Group)
 // ============================================================================
-import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_STAR, ICON_ALERT } from './icons.js?v=3.2';
+import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_STAR, ICON_ALERT } from './icons.js?v=3.3';
 
 let html2canvasPromise = null;
 function ensureHtml2Canvas() {

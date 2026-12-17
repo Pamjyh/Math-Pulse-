@@ -1,5 +1,5 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 Consistent 1.8px-Stroke Inline SVG Icon System
+// MathFlow ป.4-6 — v3.3 Consistent 1.8px-Stroke Inline SVG Icon System
 // ============================================================================
 
 function svg(body, cls = 'ic', size = 18) {

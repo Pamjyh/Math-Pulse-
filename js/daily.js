@@ -1,11 +1,11 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 Daily Participation Check (Stamp Palette + Auto-Save)
+// MathFlow ป.4-6 — v3.3 Daily Participation Check (Stamp Palette + Auto-Save)
 // ============================================================================
-import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.2';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
 import {
   ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK,
   ICON_TAG, ICON_TRASH, ICON_BOLT, ICON_RESET, statusSvgIcon
-} from './icons.js?v=3.2';
+} from './icons.js?v=3.3';
 
 const STATUS_META = {
   pending:    { label: 'รอเช็ก',       cls: 'st-wait' },

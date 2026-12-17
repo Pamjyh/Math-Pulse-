@@ -1,5 +1,5 @@
 // ============================================================================
-// MathPulse ป.4-6 — Stage 4: CSV Export Utility (UTF-8 BOM + Formula Safe [F4])
+// MathFlow ป.4-6 — CSV Export Utility (UTF-8 BOM + Formula Safe)
 // ============================================================================
 
 /**

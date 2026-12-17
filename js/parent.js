@@ -1,10 +1,10 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 Parent Portal (Constructive Habits + Zero-Blink SWR)
+// MathFlow ป.4-6 — v3.3 Parent Portal (Constructive Habits + Zero-Blink SWR)
 // ============================================================================
-import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=3.2';
-import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.2';
-import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.2';
+import { CONFIG } from './config.js?v=3.3';
+import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=3.3';
+import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.3';
+import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.3';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
@@ -194,7 +194,7 @@ function init() {
       try {
         const st = pState.currentReport.student;
         const wk = pState.currentReport.term.target_week;
-        await exportElementToPng(cardEl, `MathPulse_${safeFileSlug(st.nickname)}_Week${wk}.png`);
+        await exportElementToPng(cardEl, `MathFlow_${safeFileSlug(st.nickname)}_Week${wk}.png`);
       } catch (err) {
         showError(err.message);
       } finally {

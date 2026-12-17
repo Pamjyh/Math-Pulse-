@@ -1,6 +1,6 @@
 /* ============================================================================
- * MathPulse ป.4-6 — v3.2 Modern Studio Indigo + Collapsible Rail + 4:3 Cards
- * Crisp light studio surface, clean collapsible light sidebar, vibrant Indigo
+ * MathFlow ป.4-6 — v3.3 Modern Studio + Cute Minimal Wave Logo + 4:3 Cards
+ * Crisp light studio surface, clean collapsible light sidebar, Ocean Blue
  * primary, tactile stamps, and 4:3 landscape Cuisenaire summary cards.
  * ============================================================================ */
 
@@ -192,9 +192,9 @@ a {
 .brand-mark {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background-color: #18181B;
-  color: #38BDF8;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #0EA5E9, #0275B8);
+  color: #FFFFFF;
   display: inline-flex;
   align-items: center;
   justify-content: center;

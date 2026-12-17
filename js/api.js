@@ -1,7 +1,7 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.2 Ultra-Fast API Client (L1+L2 SWR, 90s Freshness, Dedupe)
+// MathFlow ป.4-6 — v3.3 Ultra-Fast API Client (L1+L2 SWR, 90s Freshness, Dedupe)
 // ============================================================================
-import { CONFIG } from './config.js?v=2.4';
+import { CONFIG } from './config.js?v=3.3';
 
 const TOKEN_KEY = 'mp_teacher_token';
 const CACHE_PREFIX = 'mp_cache_v3_';

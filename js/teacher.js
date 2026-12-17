@@ -1,11 +1,11 @@
 // ============================================================================
-// MathPulse ป.4-6 — v3.0 Teacher Controller (Left Rail + Mobile Shell)
+// MathFlow ป.4-6 — v3.3 Teacher Controller (Collapsible Rail + Mobile Shell)
 // ============================================================================
-import { CONFIG } from './config.js?v=2.4';
-import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=3.2';
-import { createDailyController } from './daily.js?v=3.2';
-import { createExamsController } from './exams.js?v=3.2';
-import { createReportsController } from './reports.js?v=3.2';
+import { CONFIG } from './config.js?v=3.3';
+import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=3.3';
+import { createDailyController } from './daily.js?v=3.3';
+import { createExamsController } from './exams.js?v=3.3';
+import { createReportsController } from './reports.js?v=3.3';
 
 const state = {
   activeTerm: null,
