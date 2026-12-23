@@ -43,6 +43,36 @@ export function saveAnswerConfig(examId, cfg) {
   return norm;
 }
 
+export function normalizeRetestTemplates(raw, mcCount) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    const qNo = Math.round(Number(k));
+    if (!Number.isFinite(qNo) || qNo < 1 || qNo > mcCount) continue;
+    if (!v || typeof v !== 'object' || typeof v.text !== 'string' || !v.text.trim()) continue;
+    const entry = {
+      skill: typeof v.skill === 'string' ? v.skill.trim().slice(0, 60) : '',
+      text: v.text.trim().slice(0, 300),
+      unit: typeof v.unit === 'string' ? v.unit.trim().slice(0, 30) : ''
+    };
+    if (Array.isArray(v.pick)) {
+      const cleanPick = v.pick
+        .filter((row) => Array.isArray(row) && row.length >= 1 && row.length <= 4 && row.every((n) => Number.isFinite(Number(n))))
+        .map((row) => row.map((n) => Number(n)))
+        .slice(0, 30);
+      if (cleanPick.length > 0) entry.pick = cleanPick;
+    }
+    if (typeof v.ans === 'string' && v.ans.trim()) {
+      const cleanAns = v.ans.trim().slice(0, 120);
+      if (/^[a-d0-9+\-*/().\s]+$/i.test(cleanAns)) entry.ans = cleanAns;
+    }
+    out[String(qNo)] = entry;
+    count++;
+  }
+  return count > 0 ? out : null;
+}
+
 export function normalizeAnswerConfig(cfg) {
   const mcCount = Math.max(1, Math.min(50, Math.round(Number(cfg.mc_count) || 10)));
   const pointsPerQ = Math.max(0.25, Math.min(20, Number(cfg.points_per_q) || 1));
@@ -59,12 +89,15 @@ export function normalizeAnswerConfig(cfg) {
     if (upper === 'D' || s === '4') return 'ง';
     return '';
   });
-  return {
+  const norm = {
     mc_count: mcCount,
     points_per_q: pointsPerQ,
     written_max: writtenMax,
     answer_key: cleanKey
   };
+  const templates = normalizeRetestTemplates(cfg.retest_templates, mcCount);
+  if (templates) norm.retest_templates = templates;
+  return norm;
 }
 
 export function createRapidGraderController({ $, escapeHtml, showToast, onApplyScore }) {

@@ -4,7 +4,8 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
-import { createRapidGraderController, loadAnswerConfig } from './rapid-grader.js?v=3.6';
+import { createRapidGraderController, loadAnswerConfig } from './rapid-grader.js?v=4.0';
+import { getStudentTrail } from './grading-trail.js?v=3.6';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -209,19 +210,67 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       groupMap[item.exam_id].items.push({ item, idx });
     });
 
+    const curClass = state.classes.find((c) => c.id === ex.classId);
+    const roomName = curClass ? curClass.room_name : '';
+
     const groupsHtml = groups.map((g) => {
       const minPass = calcMinPass(g.max_score, g.pass_percent);
+      const ansCfg = loadAnswerConfig(g.exam_id, g.max_score);
+      const hasTemplates = Boolean(ansCfg.retest_templates && Object.keys(ansCfg.retest_templates).length > 0);
       const rowsHtml = g.items.map(({ item, idx }) => {
-        const prevTxt = item.latest_is_absent
+        const isAbsent = Boolean(item.latest_is_absent);
+        const prevTxt = isAbsent
           ? 'ขาดสอบรอบแรก'
           : `เดิม ${escapeHtml(item.latest_score)}/${g.max_score} (รอบ ${escapeHtml(item.latest_attempt_no)})`;
+
+        // Calculate recommended fix count from score %
+        let recRows = 3;
+        if (!isAbsent && g.max_score > 0) {
+          const pct = (Number(item.latest_score) / g.max_score) * 100;
+          if (pct < 25) recRows = 8;
+          else if (pct < 40) recRows = 5;
+          else recRows = 3;
+        }
+
+        // Check per-student grading trail for actual missed items
+        let wrongNums = [];
+        if (!isAbsent) {
+          const trail = getStudentTrail(g.exam_id, item.student_id, ansCfg.mc_count);
+          if (trail && !trail.drift) {
+            for (let qi = 0; qi < ansCfg.mc_count; qi++) {
+              const k = ansCfg.answer_key[qi];
+              if (k && trail.responses[qi] !== k) wrongNums.push(qi + 1);
+            }
+          }
+        }
+        const selectedWrong = wrongNums.slice(0, recRows);
+        const finalRows = selectedWrong.length > 0 ? selectedWrong.length : recRows;
+        const params = new URLSearchParams({
+          exam: g.exam_id,
+          topic: `${g.exam_title}${g.exam_topic ? ' ' + g.exam_topic : ''}`.trim(),
+          name: item.full_name || item.nickname || '',
+          room: roomName,
+          seat: String(item.seat_no || ''),
+          sid: String(item.student_id || ''),
+          score: isAbsent ? '' : String(item.latest_score),
+          max: String(g.max_score),
+          cap: String(minPass),
+          rows: String(Math.max(3, Math.min(8, finalRows))),
+          mode: finalRows >= 5 ? 'full' : 'full'
+        });
+        if (selectedWrong.length > 0) params.set('wrong', selectedWrong.join(','));
+        const retestHref = `retest-sheet.html?${params.toString()}`;
+        const recLabel = wrongNums.length > 0
+          ? `ผิด ${wrongNums.length} ข้อ${hasTemplates ? ' · มีโจทย์ใหม่' : ''}`
+          : `แนะนำแก้ ${recRows} ข้อ`;
+
         return `
           <div class="score-row">
             <div class="score-stu">
               <span class="rep-seat-circle tabular">${String(item.seat_no).padStart(2, '0')}</span>
               <div>
                 <div style="font-weight:700; line-height:1.25;">${escapeHtml(item.nickname)} <span class="muted" style="font-weight:400; font-size:0.8125rem;">(${escapeHtml(item.full_name)})</span></div>
-                <div class="muted tabular" style="font-size:0.8125rem;">${prevTxt}</div>
+                <div class="muted tabular" style="font-size:0.8125rem;">${prevTxt}${!isAbsent ? ` · <a href="${escapeHtml(retestHref)}" target="_blank" rel="noopener" style="color:var(--color-primary); font-weight:600; text-decoration:none;">พิมพ์ใบแก้ (${recLabel})</a>` : ''}</div>
               </div>
             </div>
             <div class="score-controls">

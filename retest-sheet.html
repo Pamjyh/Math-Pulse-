@@ -319,6 +319,46 @@
       background: #FFFFFF;
       padding-right: 4px;
     }
+    .tpl-prompt {
+      background: #F8FAFC;
+      border-left: 3px solid var(--primary);
+      padding: 3px 6px;
+      margin-bottom: 4px;
+      font-size: 9.2pt;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+    .half-mode .tpl-prompt {
+      font-size: 8pt;
+      padding: 2px 4px;
+      margin-bottom: 2px;
+    }
+    .tpl-skill {
+      font-weight: 700;
+      color: var(--primary-dark);
+      margin-right: 4px;
+    }
+    .teacher-key-box {
+      max-width: 210mm;
+      margin: 0 auto 14px;
+      background: #FFFBEB;
+      border: 1.5px solid #D97706;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      color: #78350F;
+    }
+    .teacher-key-box h2 {
+      margin: 0 0 6px;
+      font-size: 0.94rem;
+      color: #92400E;
+    }
+    .teacher-key-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+    .hidden { display: none !important; }
     .cause-item {
       display: flex;
       align-items: center;
@@ -460,10 +500,14 @@
         <input id="opt-parent" type="checkbox" checked />
         มีช่องผู้ปกครองเซ็น
       </label>
+
+      <button id="btn-reshuffle" type="button" class="btn btn-ghost hidden">สุ่มเลขใหม่</button>
+      <button id="btn-toggle-key" type="button" class="btn btn-ghost hidden">ดูเฉลยครู</button>
     </div>
   </header>
 
-  <main class="preview-wrap">
+  <main class="preview-wrap" style="flex-direction:column; align-items:center;">
+    <div id="teacher-key-box" class="teacher-key-box hidden no-print"></div>
     <div id="page" class="a4-page"></div>
   </main>
 
@@ -476,13 +520,145 @@
       cap: document.getElementById('opt-cap'),
       parent: document.getElementById('opt-parent'),
       page: document.getElementById('page'),
+      reshuffle: document.getElementById('btn-reshuffle'),
+      toggleKey: document.getElementById('btn-toggle-key'),
+      keyBox: document.getElementById('teacher-key-box'),
     };
 
-    // Pre-fill from URL params if opened from a specific exam
+    // Pre-fill from URL params if opened from a specific exam / student
     const params = new URLSearchParams(window.location.search);
+    const examId = params.get('exam') || '';
+    const stuName = params.get('name') || '';
+    const stuRoom = params.get('room') || '';
+    const stuSeat = params.get('seat') || '';
+    const stuId = params.get('sid') || '';
+    const stuScore = params.get('score') || '';
+    const wrongList = (params.get('wrong') || '')
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n >= 1 && n <= 50);
+
     if (params.get('topic')) els.topic.value = params.get('topic');
     if (params.get('max')) els.max.value = params.get('max');
     if (params.get('cap')) els.cap.value = params.get('cap');
+    if (params.get('rows')) {
+      const rv = parseInt(params.get('rows'), 10);
+      if (rv <= 3) els.rows.value = '3';
+      else if (rv === 4) els.rows.value = '4';
+      else if (rv === 5) els.rows.value = '5';
+      else if (rv === 6) els.rows.value = '6';
+      else if (rv >= 7) els.rows.value = '8';
+    }
+    if (params.get('mode') === 'half') els.mode.value = 'half';
+
+    let seedOffset = 0;
+    let showKey = false;
+
+    function loadTemplates(id) {
+      if (!id) return null;
+      try {
+        const raw = localStorage.getItem('mf_answer_cfg_v1_' + id);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return (parsed && parsed.retest_templates && typeof parsed.retest_templates === 'object')
+          ? parsed.retest_templates
+          : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // Deterministic string hash for stable per-student randomization
+    function hashStr(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return Math.abs(h);
+    }
+
+    // Safe arithmetic evaluator (no eval / no Function): supports a-d, numbers, + - * / ( )
+    function evalSafeExpr(expr, vars) {
+      if (!expr || !/^[a-d0-9+\-*/().\s]+$/i.test(expr)) return null;
+      const tokens = expr.match(/[a-d]|\d+(?:\.\d+)?|[+\-*/()]/gi);
+      if (!tokens) return null;
+      let pos = 0;
+      const peek = () => tokens[pos];
+      const consume = () => tokens[pos++];
+
+      function parseExpr() {
+        let val = parseTerm();
+        while (peek() === '+' || peek() === '-') {
+          const op = consume();
+          const right = parseTerm();
+          val = op === '+' ? val + right : val - right;
+        }
+        return val;
+      }
+      function parseTerm() {
+        let val = parseFactor();
+        while (peek() === '*' || peek() === '/') {
+          const op = consume();
+          const right = parseFactor();
+          if (op === '/') {
+            if (right === 0) return NaN;
+            val /= right;
+          } else {
+            val *= right;
+          }
+        }
+        return val;
+      }
+      function parseFactor() {
+        const tok = peek();
+        if (tok === '(') {
+          consume();
+          const val = parseExpr();
+          if (consume() !== ')') return NaN;
+          return val;
+        }
+        if (tok === '-') {
+          consume();
+          return -parseFactor();
+        }
+        if (tok === '+') {
+          consume();
+          return parseFactor();
+        }
+        consume();
+        if (/^[a-d]$/i.test(tok)) {
+          const key = tok.toLowerCase();
+          return Object.prototype.hasOwnProperty.call(vars, key) ? Number(vars[key]) : NaN;
+        }
+        return Number(tok);
+      }
+      const res = parseExpr();
+      if (pos !== tokens.length || !Number.isFinite(res)) return null;
+      return Number(res.toFixed(2));
+    }
+
+    function materializeTemplate(tpl, qNo) {
+      if (!tpl || typeof tpl.text !== 'string') return null;
+      const vars = {};
+      if (Array.isArray(tpl.pick) && tpl.pick.length > 0) {
+        const seed = hashStr(`${examId}:${stuId || stuName || 'blank'}:${qNo}:${seedOffset}`);
+        const chosen = tpl.pick[seed % tpl.pick.length];
+        ['a', 'b', 'c', 'd'].forEach((k, i) => {
+          if (chosen[i] !== undefined) vars[k] = chosen[i];
+        });
+      }
+      const text = tpl.text.replace(/\{([a-d])\}/gi, (m, k) => {
+        const key = k.toLowerCase();
+        return Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : m;
+      });
+      const answerVal = tpl.ans ? evalSafeExpr(tpl.ans, vars) : null;
+      return {
+        skill: tpl.skill || '',
+        text,
+        answer: answerVal !== null ? `${answerVal}${tpl.unit ? ' ' + tpl.unit : ''}` : ''
+      };
+    }
 
     function esc(str) {
       return String(str).replace(/[&<>"']/g, (c) => ({
@@ -499,22 +675,52 @@
       return Math.max(22, Math.floor(usable / rowCount));
     }
 
-    function buildSheetHtml(opts) {
+    function buildSheetHtml(opts, templates, generatedKeys) {
       const topicText = opts.topic.trim()
         ? ` • ${esc(opts.topic.trim())}`
         : ` • เรื่อง ..................................................`;
       const rowH = calcRowHeightMm(opts.mode, opts.rows);
-      const rowsHtml = Array.from({ length: opts.rows }, () => `
+      const rowsHtml = Array.from({ length: opts.rows }, (_, idx) => {
+        const qNo = wrongList[idx] || null;
+        const noHtml = qNo
+          ? `<div>ข้อ</div><strong style="font-size:1.15em; color:var(--primary-dark);">${qNo}</strong>`
+          : `<div>ข้อ</div><span class="blank" style="min-width:26px;"></span>`;
+
+        let workInner = `<span class="work-label">วิธีทำ</span>`;
+        if (qNo && templates && templates[String(qNo)]) {
+          const gen = materializeTemplate(templates[String(qNo)], qNo);
+          if (gen) {
+            generatedKeys.push({ qNo, ...gen });
+            const skillBadge = gen.skill ? `<span class="tpl-skill">[${esc(gen.skill)}]</span>` : '';
+            workInner = `<div class="tpl-prompt">${skillBadge}${esc(gen.text)}</div><span class="work-label">วิธีทำ</span>`;
+          }
+        }
+
+        return `
         <tr style="height:${rowH}mm;">
-          <td class="col-no"><div>ข้อ</div><span class="blank" style="min-width:26px;"></span></td>
+          <td class="col-no">${noHtml}</td>
           <td class="col-why">
             <div class="cause-item"><span class="cb"></span> เดา ไม่ได้คิด</div>
             <div class="cause-item"><span class="cb"></span> อ่านโจทย์ไม่ครบ</div>
             <div class="cause-item"><span class="cb"></span> ลืมวิธีคิด</div>
             <div class="cause-item"><span class="cb"></span> คิดเลขผิด</div>
           </td>
-          <td class="col-work"><span class="work-label">วิธีทำ</span></td>
-        </tr>`).join('');
+          <td class="col-work">${workInner}</td>
+        </tr>`;
+      }).join('');
+
+      const nameField = stuName
+        ? `<span><strong>ชื่อ–สกุล</strong> <span style="border-bottom:1px dotted #64748B; padding:0 8px; font-weight:600;">${esc(stuName)}</span></span>`
+        : `<span><strong>ชื่อ–สกุล</strong> <span class="blank blank-name"></span></span>`;
+      const roomField = stuRoom
+        ? `<span><strong>ชั้น</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(stuRoom)}</span></span>`
+        : `<span><strong>ชั้น</strong> ป.<span class="blank" style="min-width:30px;"></span>/<span class="blank" style="min-width:22px;"></span></span>`;
+      const seatField = stuSeat
+        ? `<span><strong>เลขที่</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(stuSeat)}</span></span>`
+        : `<span><strong>เลขที่</strong> <span class="blank blank-sm"></span></span>`;
+      const scoreBadge = stuScore !== ''
+        ? `<div>รอบแรกได้: <strong style="color:#FDE047;">${esc(stuScore)}</strong> / ${esc(opts.max)}</div>`
+        : `<div>รอบแรกได้: <span class="blank" style="min-width:28px; border-color:#E2E8F0;"></span> / ${esc(opts.max)}</div>`;
 
       const signCols = opts.showParent
         ? `
@@ -568,15 +774,15 @@
               <div class="head-sub">โรงเรียนบ้านท่าชะอม | แก้ผ่านได้สูงสุด ${esc(opts.cap)}/${esc(opts.max)} และต้องเล่าวิธีคิดให้ครูฟังได้</div>
             </div>
             <div class="head-right">
-              <div>รอบแรกได้: <span class="blank" style="min-width:28px; border-color:#E2E8F0;"></span> / ${esc(opts.max)}</div>
+              ${scoreBadge}
               <div class="cap">แก้ผ่านได้สูงสุด ${esc(opts.cap)} / ${esc(opts.max)}</div>
             </div>
           </div>
 
           <div class="info-line">
-            <span><strong>ชื่อ–สกุล</strong> <span class="blank blank-name"></span></span>
-            <span><strong>ชั้น</strong> ป.<span class="blank" style="min-width:30px;"></span>/<span class="blank" style="min-width:22px;"></span></span>
-            <span><strong>เลขที่</strong> <span class="blank blank-sm"></span></span>
+            ${nameField}
+            ${roomField}
+            ${seatField}
             <span><strong>วันที่แก้</strong> <span class="blank" style="min-width:22px;"></span>/<span class="blank" style="min-width:22px;"></span>/<span class="blank" style="min-width:28px;"></span></span>
           </div>
 
@@ -633,20 +839,44 @@
         cap: String(capScore),
         showParent: els.parent.checked,
       };
+      const templates = loadTemplates(examId);
+      const generatedKeys = [];
       els.page.classList.toggle('half-mode', mode === 'half');
       if (mode === 'half') {
+        const halfHtml = buildSheetHtml(opts, templates, generatedKeys);
         els.page.innerHTML =
-          buildSheetHtml(opts) +
+          halfHtml +
           `<div class="cut-line"><span>✂ ตัดแบ่งครึ่งกระดาษ A4 (ได้ 2 ใบต่อแผ่น) ✂</span></div>` +
-          buildSheetHtml(opts);
+          halfHtml;
       } else {
-        els.page.innerHTML = buildSheetHtml(opts);
+        els.page.innerHTML = buildSheetHtml(opts, templates, generatedKeys);
+      }
+
+      // Toggle reshuffle & teacher answer key bar when templates are active
+      const hasGen = generatedKeys.length > 0;
+      els.reshuffle.classList.toggle('hidden', !hasGen);
+      els.toggleKey.classList.toggle('hidden', !hasGen);
+      if (hasGen && showKey) {
+        const itemsHtml = generatedKeys
+          .map((g) => `<span><strong>ข้อ ${g.qNo}:</strong> ${esc(g.answer || '(ตรวจวิธีทำ)')}</span>`)
+          .join('');
+        els.keyBox.innerHTML = `<h2>เฉลยโจทย์ใหม่ของ ${esc(stuName || 'นักเรียน')} (ซ่อนอัตโนมัติตอนพิมพ์)</h2><div class="teacher-key-list">${itemsHtml}</div>`;
+        els.keyBox.classList.remove('hidden');
+      } else {
+        els.keyBox.classList.add('hidden');
       }
     }
 
-    Object.values(els).forEach((el) => {
-      if (el !== els.page) el.addEventListener('input', render);
-      if (el !== els.page) el.addEventListener('change', render);
+    els.reshuffle.addEventListener('click', () => { seedOffset++; render(); });
+    els.toggleKey.addEventListener('click', () => {
+      showKey = !showKey;
+      els.toggleKey.textContent = showKey ? 'ซ่อนเฉลยครู' : 'ดูเฉลยครู';
+      render();
+    });
+
+    [els.topic, els.rows, els.mode, els.max, els.cap, els.parent].forEach((el) => {
+      el.addEventListener('input', render);
+      el.addEventListener('change', render);
     });
     render();
   </script>
