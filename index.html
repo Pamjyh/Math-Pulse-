@@ -176,10 +176,16 @@
                 <h1 class="page-title">สอบและคิวสอบแก้</h1>
                 <p class="page-sub">กด Enter เพื่อเลื่อนกรอกคะแนนคนถัดไปได้ต่อเนื่อง</p>
               </div>
-              <button id="new-exam-btn" type="button" class="btn btn-primary btn-sm">
-                <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                <span>สร้างข้อสอบ</span>
-              </button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="retest-sheet.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                  <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                  <span>พิมพ์ใบแก้ข้อสอบ</span>
+                </a>
+                <button id="new-exam-btn" type="button" class="btn btn-primary btn-sm">
+                  <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>สร้างข้อสอบ</span>
+                </button>
+              </div>
             </div>
             <div class="section-toolbar">
               <div id="exams-class-pills" class="pill-tabs"></div>
