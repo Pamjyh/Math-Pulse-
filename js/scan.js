@@ -3,7 +3,7 @@
 // Zero impact on main app load time (OpenCV.js loads strictly on demand)
 // ============================================================================
 import { downloadCsv } from './csv-utils.js?v=2.4';
-import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=3.5';
+import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=3.6';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -600,7 +600,7 @@ function renderScanResult() {
   const wInp = $('res-written-input');
   wInp.max = String(state.writtenMax);
   wInp.disabled = state.writtenMax <= 0;
-  wInp.value = String(state.lastScan.writtenScore || 0);
+  wInp.value = (state.lastScan.writtenScore === null || state.lastScan.writtenScore === undefined) ? '' : String(state.lastScan.writtenScore);
 
   const ambigCount = state.lastScan.results.filter((r) => r.ambiguous).length;
   const pill = $('scan-ambig-pill');
@@ -748,7 +748,8 @@ function bindEvents() {
 
   $('res-written-input').addEventListener('input', () => {
     if (!state.lastScan) return;
-    state.lastScan.writtenScore = Number($('res-written-input').value) || 0;
+    const raw = $('res-written-input').value.trim();
+    state.lastScan.writtenScore = raw === '' ? null : (Number(raw) || 0);
     const totals = calcScanTotals();
     $('res-total-score').textContent = String(totals.total);
   });
@@ -773,11 +774,12 @@ function bindEvents() {
     };
     if (idx >= 0) state.batch[idx] = row;
     else state.batch.push(row);
-    // Persist shared per-student response trail so rapid-grader can inspect/edit later
+    // Persist shared per-student response trail (preserve explicit 0 vs blank null)
     if (state.exam && state.exam.id) {
+      const hasWritten = state.writtenMax > 0 && String($('res-written-input').value ?? '').trim() !== '';
       saveStudentTrail(state.exam.id, stuId, {
         responses: state.lastScan.results.map((r) => r.detected || ''),
-        writtenScore: totals.written,
+        writtenScore: hasWritten ? totals.written : null,
         source: 'omr',
         mcCount: state.mcCount
       });

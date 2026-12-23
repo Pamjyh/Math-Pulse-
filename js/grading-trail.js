@@ -41,9 +41,12 @@ export function saveStudentTrail(examId, studentId, { responses = [], writtenSco
     const ch = String(responses[i] || '').trim();
     return CHOICES.includes(ch) ? ch : '';
   });
+  const wVal = (writtenScore === null || writtenScore === undefined || String(writtenScore).trim() === '')
+    ? null
+    : (Number.isFinite(Number(writtenScore)) ? Number(writtenScore) : null);
   trail[studentId] = {
     r: cleanResp,
-    w: Number(writtenScore) || 0,
+    w: wVal,
     s: source === 'omr' ? 'omr' : 'rapid',
     t: new Date().toISOString()
   };
@@ -60,9 +63,12 @@ export function getStudentTrail(examId, studentId, targetMcCount = 0) {
   const responses = targetMcCount > 0
     ? Array.from({ length: targetMcCount }, (_, i) => (CHOICES.includes(raw.r[i]) ? raw.r[i] : ''))
     : [...raw.r];
+  const wSaved = (raw.w === null || raw.w === undefined || String(raw.w).trim() === '')
+    ? null
+    : (Number.isFinite(Number(raw.w)) ? Number(raw.w) : null);
   return {
     responses,
-    writtenScore: Number(raw.w) || 0,
+    writtenScore: wSaved,
     source: raw.s === 'omr' ? 'omr' : 'rapid',
     checkedAt: raw.t || '',
     savedLen,
@@ -169,7 +175,7 @@ export function exportTrailCsv(examTitle, students, trail, answerKey = [], mcCou
         s.full_name || '',
         s.nickname || '',
         ...respCols,
-        Number(e.w) || 0,
+        (e.w === null || e.w === undefined || String(e.w).trim() === '') ? '' : Number(e.w),
         e.s === 'omr' ? 'สแกน A5' : 'กดเฉลยเร็ว',
         formatThaiShortTime(e.t)
       ];

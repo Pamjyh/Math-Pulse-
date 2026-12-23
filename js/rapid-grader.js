@@ -11,7 +11,7 @@ import {
   formatThaiShortTime,
   computeItemAnalysis,
   exportTrailCsv
-} from './grading-trail.js?v=3.5';
+} from './grading-trail.js?v=3.6';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const KEY_PREFIX = 'mf_answer_cfg_v1_';
@@ -94,7 +94,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     const saved = getStudentTrail(rg.exam.id, st.id, rg.config.mc_count);
     if (saved) {
       rg.responses = saved.responses;
-      rg.writtenScore = saved.writtenScore > 0 ? String(saved.writtenScore) : '';
+      rg.writtenScore = (saved.writtenScore === null || saved.writtenScore === undefined) ? '' : String(saved.writtenScore);
       rg.currentTrailMeta = {
         source: saved.source,
         checkedAt: saved.checkedAt,
@@ -217,10 +217,11 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
       return;
     }
 
-    // Save per-student grading audit trail (shared with scan.html)
+    // Save per-student grading audit trail (preserve explicit 0 vs blank null)
+    const hasWrittenInput = rg.config.written_max > 0 && String(rg.writtenScore ?? '').trim() !== '';
     const { ok: trailSaved } = saveStudentTrail(rg.exam.id, st.id, {
       responses: rg.responses,
-      writtenScore: res.wNum,
+      writtenScore: hasWrittenInput ? res.wNum : null,
       source: 'rapid',
       mcCount: rg.config.mc_count
     });
