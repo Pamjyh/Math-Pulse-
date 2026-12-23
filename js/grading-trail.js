@@ -2,6 +2,7 @@
 // MathFlow ป.4-6 — Shared Grading Trail (Per-Student Response Audit + Item Analysis)
 // Compact localStorage store shared between Rapid Grader & A5 OMR Scanner
 // ============================================================================
+import { apiCall } from './api.js?v=4.3';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 
 const TRAIL_PREFIX = 'mf_grading_trail_v1_';
@@ -33,7 +34,7 @@ export function saveExamTrail(examId, trailObj) {
   }
 }
 
-export function saveStudentTrail(examId, studentId, { responses = [], writtenScore = 0, source = 'rapid', mcCount = 0 }) {
+export function saveStudentTrail(examId, studentId, { responses = [], writtenScore = 0, source = 'rapid', mcCount = 0, syncRemote = true }) {
   if (!examId || !studentId) return { ok: false, trail: {} };
   const trail = loadExamTrail(examId);
   const cleanLen = mcCount > 0 ? mcCount : responses.length;
@@ -51,7 +52,31 @@ export function saveStudentTrail(examId, studentId, { responses = [], writtenSco
     t: new Date().toISOString()
   };
   const ok = saveExamTrail(examId, trail);
+  if (syncRemote && typeof apiCall === 'function') {
+    apiCall('save_student_trail', { exam_id: examId, student_id: studentId, entry: trail[studentId] }).catch(() => {});
+  }
   return { ok, trail, entry: trail[studentId] };
+}
+
+/**
+ * Merge remote exam trail entries from Google Sheets into localStorage.
+ * Keeps whichever entry has the newer ISO timestamp `t`.
+ */
+export function mergeRemoteTrail(examId, remoteMap) {
+  if (!examId || !remoteMap || typeof remoteMap !== 'object' || Array.isArray(remoteMap)) return false;
+  const local = loadExamTrail(examId);
+  let changed = false;
+  Object.entries(remoteMap).forEach(([stuId, entry]) => {
+    if (!stuId || !entry || !Array.isArray(entry.r)) return;
+    const localTs = local[stuId] && local[stuId].t ? String(local[stuId].t) : '';
+    const remoteTs = entry.t ? String(entry.t) : '';
+    if (!local[stuId] || (remoteTs && remoteTs > localTs)) {
+      local[stuId] = entry;
+      changed = true;
+    }
+  });
+  if (changed) saveExamTrail(examId, local);
+  return changed;
 }
 
 export function getStudentTrail(examId, studentId, targetMcCount = 0) {
@@ -76,12 +101,14 @@ export function getStudentTrail(examId, studentId, targetMcCount = 0) {
   };
 }
 
-export function deleteStudentTrail(examId, studentId) {
+export function deleteStudentTrail(examId, studentId, { syncRemote = true } = {}) {
   if (!examId || !studentId) return false;
   const trail = loadExamTrail(examId);
-  if (!(studentId in trail)) return true;
-  delete trail[studentId];
-  return saveExamTrail(examId, trail);
+  const ok = (studentId in trail) ? (delete trail[studentId], saveExamTrail(examId, trail)) : true;
+  if (syncRemote && typeof apiCall === 'function') {
+    apiCall('delete_student_trail', { exam_id: examId, student_id: studentId }).catch(() => {});
+  }
+  return ok;
 }
 
 export function clearExamTrail(examId) {

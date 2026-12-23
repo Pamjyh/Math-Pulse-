@@ -2,7 +2,7 @@
 // MathFlow ป.4-6 — Rapid Answer-Key Tap Grader (ก ข ค ง + Written + Audit Trail)
 // Local-first key & per-student trail shared with A5 OMR Scanner
 // ============================================================================
-import { apiCall } from './api.js?v=3.3';
+import { apiCall } from './api.js?v=4.3';
 import {
   loadExamTrail,
   saveExamTrail,
@@ -12,7 +12,7 @@ import {
   formatThaiShortTime,
   computeItemAnalysis,
   exportTrailCsv
-} from './grading-trail.js?v=3.6';
+} from './grading-trail.js?v=4.5';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const KEY_PREFIX = 'mf_answer_cfg_v1_';

@@ -3,7 +3,7 @@
 // Zero impact on main app load time (OpenCV.js loads strictly on demand)
 // ============================================================================
 import { downloadCsv } from './csv-utils.js?v=2.4';
-import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=3.6';
+import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=4.5';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';

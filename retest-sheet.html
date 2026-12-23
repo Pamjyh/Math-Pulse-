@@ -472,6 +472,18 @@
       </div>
 
       <label class="field">
+        เลือกข้อสอบ (ดึงโจทย์ใหม่)
+        <select id="opt-exam">
+          <option value="">— ฟอร์มว่างทั่วไป —</option>
+        </select>
+      </label>
+
+      <label class="field">
+        เลขข้อที่ผิด (เช่น 1,6,9)
+        <input id="opt-wrong" type="text" placeholder="เช่น 1,6,9" style="width:120px;" />
+      </label>
+
+      <label class="field">
         เรื่อง / ชื่อข้อสอบ (เว้นว่างได้)
         <input id="opt-topic" type="text" placeholder="เช่น ป.5 ร้อยละ / ป.6 รูปสามเหลี่ยม" />
       </label>
@@ -522,6 +534,8 @@
 
   <script>
     const els = {
+      exam: document.getElementById('opt-exam'),
+      wrong: document.getElementById('opt-wrong'),
       topic: document.getElementById('opt-topic'),
       rows: document.getElementById('opt-rows'),
       mode: document.getElementById('opt-mode'),
@@ -536,16 +550,71 @@
 
     // Pre-fill from URL params if opened from a specific exam / student
     const params = new URLSearchParams(window.location.search);
-    const examId = params.get('exam') || '';
+    let examId = params.get('exam') || '';
     const stuName = params.get('name') || '';
     const stuRoom = params.get('room') || '';
     const stuSeat = params.get('seat') || '';
     const stuId = params.get('sid') || '';
     const stuScore = params.get('score') || '';
-    const wrongList = (params.get('wrong') || '')
-      .split(',')
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => Number.isFinite(n) && n >= 1 && n <= 50);
+
+    function parseWrongStr(str) {
+      return String(str || '')
+        .split(/[\s,;]+/)
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= 50);
+    }
+
+    let wrongList = parseWrongStr(params.get('wrong') || '');
+    if (wrongList.length > 0) els.wrong.value = wrongList.join(',');
+
+    // Populate exam selector from cached MathFlow exams that exist on this browser
+    function populateExamDropdown() {
+      const found = {};
+      try {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith('mp_cache_v3_ex_')) {
+            const parsed = JSON.parse(localStorage.getItem(k) || '{}');
+            const exams = parsed && parsed.data && Array.isArray(parsed.data.exams) ? parsed.data.exams : [];
+            exams.forEach((ex) => {
+              if (ex && ex.id && !found[ex.id]) {
+                found[ex.id] = {
+                  id: ex.id,
+                  label: ex.title || ex.topic || ex.id,
+                  topic: ex.topic || '',
+                  max: Number(ex.max_score) || 20,
+                  cap: Number(((Number(ex.max_score) || 20) * (Number(ex.pass_percent) || 60)) / 100).toFixed(0),
+                };
+              }
+            });
+          }
+        });
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith('mf_answer_cfg_v1_')) {
+            const eid = k.slice('mf_answer_cfg_v1_'.length);
+            const raw = JSON.parse(localStorage.getItem(k) || '{}');
+            const hasTpl = raw && raw.retest_templates && Object.keys(raw.retest_templates).length > 0;
+            if (!found[eid]) {
+              found[eid] = { id: eid, label: eid, topic: '', max: 20, cap: 12 };
+            }
+            found[eid].hasTpl = Boolean(hasTpl);
+          }
+        });
+      } catch (_) { /* ignore */ }
+      if (examId && !found[examId]) {
+        found[examId] = { id: examId, label: els.topic.value || examId, topic: '', max: 20, cap: 12, hasTpl: Boolean(loadTemplates(examId)) };
+      }
+      const list = Object.values(found);
+      list.forEach((item) => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = `${item.label}${item.hasTpl ? ' (มีโจทย์ใหม่)' : ''}`;
+        opt.dataset.topic = item.label;
+        opt.dataset.max = String(item.max);
+        opt.dataset.cap = String(item.cap);
+        els.exam.appendChild(opt);
+      });
+      if (examId) els.exam.value = examId;
+    }
 
     if (params.get('topic')) els.topic.value = params.get('topic');
     if (params.get('max')) els.max.value = params.get('max');
@@ -644,7 +713,7 @@
       }
       const res = parseExpr();
       if (pos !== tokens.length || !Number.isFinite(res)) return null;
-      return Number(res.toFixed(2));
+      return Number(res.toFixed(3));
     }
 
     function materializeTemplate(tpl, qNo) {
@@ -903,10 +972,31 @@
       });
     });
 
+    els.exam.addEventListener('change', () => {
+      examId = els.exam.value;
+      const opt = els.exam.selectedOptions[0];
+      if (examId && opt) {
+        if (!params.get('topic') && opt.dataset.topic) els.topic.value = opt.dataset.topic;
+        if (opt.dataset.max) els.max.value = opt.dataset.max;
+        if (opt.dataset.cap) els.cap.value = opt.dataset.cap;
+      }
+      render();
+    });
+
+    els.wrong.addEventListener('input', () => {
+      wrongList = parseWrongStr(els.wrong.value);
+      if (wrongList.length >= 1 && wrongList.length <= 8) {
+        const clamped = wrongList.length <= 3 ? '3' : wrongList.length === 4 ? '4' : wrongList.length === 5 ? '5' : wrongList.length === 6 ? '6' : '8';
+        if (!(els.mode.value === 'half' && Number(clamped) > 4)) els.rows.value = clamped;
+      }
+      render();
+    });
+
     [els.rows, els.mode, els.max, els.cap, els.parent].forEach((el) => {
       el.addEventListener('input', render);
       el.addEventListener('change', render);
     });
+    populateExamDropdown();
     render();
   </script>
 </body>

@@ -4,8 +4,8 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.3';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.1';
-import { getStudentTrail } from './grading-trail.js?v=3.6';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.5';
+import { getStudentTrail, mergeRemoteTrail } from './grading-trail.js?v=4.5';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -122,6 +122,14 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           }
         });
       }
+      // Merge remote per-student grading trails from Google Sheets into localStorage (newer timestamp wins)
+      if (data.trails && typeof data.trails === 'object') {
+        Object.entries(data.trails).forEach(([eid, tmap]) => {
+          if (eid && tmap && typeof tmap === 'object') {
+            mergeRemoteTrail(eid, tmap);
+          }
+        });
+      }
       if (ex.exams.length > 0 && !ex.exams.some((item) => item.id === ex.currentExamId)) {
         ex.currentExamId = ex.exams[0].id;
       }
@@ -129,7 +137,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       renderSubTabs();
       renderExamsBody();
     };
-    const prevSig = cached ? JSON.stringify({ e: cached.exams, a: cached.attempts, q: cached.retake_queue }) : '';
+    const prevSig = cached ? JSON.stringify({ e: cached.exams, a: cached.attempts, q: cached.retake_queue, c: cached.configs, t: cached.trails }) : '';
     if (cached) {
       applyRes(cached);
       if (isCacheFresh(cacheKey)) return;
@@ -150,7 +158,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       if (seq !== ex.loadSeq) return;
       if (!res.ok) return showGlobalError(res.error || 'โหลดข้อมูลสอบไม่สำเร็จ');
       setCachedData(cacheKey, res);
-      const nextSig = JSON.stringify({ e: res.exams, a: res.attempts, q: res.retake_queue });
+      const nextSig = JSON.stringify({ e: res.exams, a: res.attempts, q: res.retake_queue, c: res.configs, t: res.trails });
       if (!cached || prevSig !== nextSig) applyRes(res);
     } catch (err) {
       if (seq !== ex.loadSeq) return;
