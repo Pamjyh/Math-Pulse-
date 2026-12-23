@@ -680,6 +680,19 @@ function bindEvents() {
 
   $('print-a5-btn').addEventListener('click', () => window.print());
 
+  const pageLockSel = $('cfg-page-lock');
+  if (pageLockSel) {
+    const applyPageRule = () => {
+      const styleEl = $('dynamic-page-rule');
+      if (!styleEl) return;
+      styleEl.textContent = pageLockSel.value === 'unlocked'
+        ? '@page { margin: 0; }'
+        : '@page { size: A4 landscape; margin: 0; }';
+    };
+    pageLockSel.addEventListener('change', applyPageRule);
+    applyPageRule();
+  }
+
   $('copy-json-btn').addEventListener('click', async () => {
     const payload = JSON.stringify({
       title: state.title,

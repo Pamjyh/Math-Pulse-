@@ -10,7 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css?v=3.5" />
-  <link rel="stylesheet" href="css/scan.css?v=3.4" />
+  <link rel="stylesheet" href="css/scan.css?v=3.7" />
+  <style id="dynamic-page-rule">@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="scan-body">
   <header class="scan-topbar no-print">
@@ -70,6 +71,13 @@
             <select id="cfg-print-mode" class="form-select">
               <option value="blank">ใบเปล่า 2 ใบ/แผ่น (ประหยัดที่สุด)</option>
               <option value="roster">พิมพ์ชื่อนักเรียนเรียงเลขที่ (พร้อมรหัสเลขที่อัตโนมัติ)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-page-lock">ตั้งค่าหน้ากระดาษตอนพิมพ์</label>
+            <select id="cfg-page-lock" class="form-select">
+              <option value="locked">ล็อก A4 แนวนอนอัตโนมัติ (แนะนำ)</option>
+              <option value="unlocked">ปลดล็อก (เลือก A4 แนวนอนเองในหน้าพิมพ์)</option>
             </select>
           </div>
         </div>
@@ -166,6 +174,6 @@
   </main>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/scan.js?v=3.6"></script>
+  <script type="module" src="js/scan.js?v=3.7"></script>
 </body>
 </html>

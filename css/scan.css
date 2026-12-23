@@ -156,14 +156,17 @@
   height: 210mm;
   background: #FFFFFF;
   color: #000000;
-  display: grid;
-  grid-template-columns: 148.5mm 148.5mm;
+  display: flex;
+  flex-direction: row;
   position: relative;
   box-shadow: var(--shadow-md);
   border: 1px solid var(--color-border-strong);
   flex-shrink: 0;
+  box-sizing: border-box;
   page-break-after: always;
   break-after: page;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 .a4-sheet:last-child {
@@ -184,9 +187,11 @@
 .a5-card {
   width: 148.5mm;
   height: 210mm;
+  flex: 0 0 148.5mm;
   position: relative;
   overflow: hidden;
   background: #FFFFFF;
+  box-sizing: border-box;
 }
 
 .a5-svg {
@@ -195,13 +200,16 @@
   display: block;
 }
 
-@page {
-  size: A4 landscape;
-  margin: 0;
-}
-
 @media print {
-  html, body, .scan-body, .scan-main, .print-preview-wrap {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html, body, .scan-body, .scan-main, .scan-panel, .print-preview-wrap {
+    display: block !important;
+    width: 297mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #FFFFFF !important;
@@ -212,13 +220,34 @@
     display: none !important;
   }
   .a4-sheet {
+    width: 297mm !important;
+    height: 209mm !important;
+    display: flex !important;
+    flex-direction: row !important;
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    overflow: hidden !important;
+  }
+  .a5-card {
+    width: 148.5mm !important;
+    height: 209mm !important;
+    flex: 0 0 148.5mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .a5-svg {
+    width: 148.5mm !important;
+    height: 209mm !important;
+    display: block !important;
   }
 }
 
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .scan-canvas-grid {
     grid-template-columns: 1fr;
   }
