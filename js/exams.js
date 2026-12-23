@@ -1,7 +1,7 @@
 // ============================================================================
 // MathFlow ป.4-6 — v3.3 Exams & Retake Queue (Keyboard Nav + Live Summary)
 // ============================================================================
-import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.3';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
 import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.1';
@@ -276,9 +276,12 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           <div class="score-row">
             <div class="score-stu">
               <span class="rep-seat-circle tabular">${String(item.seat_no).padStart(2, '0')}</span>
-              <div>
+              <div style="min-width:0;">
                 <div style="font-weight:700; line-height:1.25;">${escapeHtml(item.nickname)} <span class="muted" style="font-weight:400; font-size:0.8125rem;">(${escapeHtml(item.full_name)})</span></div>
-                <div class="muted tabular" style="font-size:0.8125rem;">${prevTxt}${!isAbsent ? ` · <a href="${escapeHtml(retestHref)}" target="_blank" rel="noopener" style="color:var(--color-primary); font-weight:600; text-decoration:none;">พิมพ์ใบแก้ (${recLabel})</a>` : ''}</div>
+                <div class="muted tabular" style="font-size:0.8125rem; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;">
+                  <span>${prevTxt}</span>
+                  ${!isAbsent ? `<a href="${escapeHtml(retestHref)}" target="_blank" rel="noopener" class="retest-pill-btn">${ICON_PRINT}<span>พิมพ์ใบแก้ (${recLabel})</span></a>` : ''}
+                </div>
               </div>
             </div>
             <div class="score-controls">

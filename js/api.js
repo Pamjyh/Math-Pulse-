@@ -64,7 +64,7 @@ export function clearCacheByPrefix(subPrefix) {
   try {
     const full = CACHE_PREFIX + subPrefix;
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith(full) || k.startsWith('mp_cache_v2_' + subPrefix)) {
+      if (k.startsWith(full)) {
         localStorage.removeItem(k);
       }
     });

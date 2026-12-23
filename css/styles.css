@@ -1670,3 +1670,32 @@ a {
   border-radius: 999px;
   transition: width 0.2s var(--ease-out);
 }
+
+/* Instant tap response (zero 300ms delay) on mobile/iPad + Retest pill button */
+.btn, .pill-btn, .nav-btn, .rail-nav-btn, .subtab-btn, .rg-btn, .retest-pill-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.retest-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 8%, #FFFFFF);
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.2;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.retest-pill-btn:hover,
+.retest-pill-btn:focus-visible {
+  background: color-mix(in srgb, var(--color-primary) 15%, #FFFFFF);
+  border-color: var(--color-primary);
+}
+.retest-pill-btn .ic { width: 13px; height: 13px; }
+.score-row { contain: layout style; }
