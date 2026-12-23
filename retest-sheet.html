@@ -450,6 +450,7 @@
         margin: 0;
         overflow: hidden;
       }
+      .work-line { border-bottom-color: #94A3B8; }
     }
   </style>
 </head>
@@ -893,7 +894,16 @@
       render();
     });
 
-    [els.topic, els.rows, els.mode, els.max, els.cap, els.parent].forEach((el) => {
+    // Fast-path: update only .head-title nodes while typing topic (avoids full A4 DOM rebuild)
+    els.topic.addEventListener('input', () => {
+      const val = els.topic.value.trim();
+      const suffix = val ? ` • ${val}` : ` • เรื่อง ..................................................`;
+      els.page.querySelectorAll('.head-title').forEach((el) => {
+        el.textContent = `ใบแก้ข้อสอบ${suffix}`;
+      });
+    });
+
+    [els.rows, els.mode, els.max, els.cap, els.parent].forEach((el) => {
       el.addEventListener('input', render);
       el.addEventListener('change', render);
     });

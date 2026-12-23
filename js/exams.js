@@ -134,7 +134,15 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       applyRes(cached);
       if (isCacheFresh(cacheKey)) return;
     } else {
-      $('exams-content').innerHTML = `<div class="skeleton" style="min-height:180px;"></div>`;
+      $('exams-content').innerHTML = `
+        <div class="card" style="padding:0; overflow:hidden;" aria-busy="true" aria-label="กำลังโหลดข้อมูลสอบ">
+          <div class="skeleton" style="height:48px; border-radius:0;"></div>
+          <div style="padding:12px 16px; display:flex; flex-direction:column; gap:10px;">
+            <div class="skeleton" style="height:42px;"></div>
+            <div class="skeleton" style="height:42px;"></div>
+            <div class="skeleton" style="height:42px;"></div>
+          </div>
+        </div>`;
     }
 
     try {
