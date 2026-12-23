@@ -294,29 +294,37 @@
     }
     .fix-table td.col-work {
       border-right: 1.5px solid var(--line-dark);
-      padding: 4px 8px;
-      background-image: repeating-linear-gradient(
-        to bottom,
-        transparent 0,
-        transparent 22px,
-        #E2E8F0 22px,
-        #E2E8F0 23px
-      );
+      padding: 4px 8px 5px;
+      vertical-align: top;
     }
-    .half-mode .fix-table td.col-work {
-      background-image: repeating-linear-gradient(
-        to bottom,
-        transparent 0,
-        transparent 18px,
-        #E2E8F0 18px,
-        #E2E8F0 19px
-      );
+    .work-cell-inner {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .work-lines {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .work-line {
+      height: 22px;
+      border-bottom: 1px dotted #CBD5E1;
+      display: flex;
+      align-items: flex-end;
+      padding-bottom: 1px;
+    }
+    .half-mode .work-line {
+      height: 17px;
+    }
+    .work-line:last-child {
+      border-bottom: none;
     }
     .work-label {
       display: inline-block;
       font-size: 8.5pt;
-      color: #94A3B8;
-      background: #FFFFFF;
+      color: #64748B;
+      line-height: 1.1;
       padding-right: 4px;
     }
     .tpl-prompt {
@@ -686,15 +694,26 @@
           ? `<div>ข้อ</div><strong style="font-size:1.15em; color:var(--primary-dark);">${qNo}</strong>`
           : `<div>ข้อ</div><span class="blank" style="min-width:26px;"></span>`;
 
-        let workInner = `<span class="work-label">วิธีทำ</span>`;
+        let promptHtml = '';
         if (qNo && templates && templates[String(qNo)]) {
           const gen = materializeTemplate(templates[String(qNo)], qNo);
           if (gen) {
             generatedKeys.push({ qNo, ...gen });
             const skillBadge = gen.skill ? `<span class="tpl-skill">[${esc(gen.skill)}]</span>` : '';
-            workInner = `<div class="tpl-prompt">${skillBadge}${esc(gen.text)}</div><span class="work-label">วิธีทำ</span>`;
+            promptHtml = `<div class="tpl-prompt">${skillBadge}${esc(gen.text)}</div>`;
           }
         }
+        // Compute clean dotted line count that fits cleanly below the optional prompt
+        const linePx = opts.mode === 'half' ? 17 : 22;
+        const promptReserveMm = promptHtml ? (opts.mode === 'half' ? 7 : 9) : 0;
+        const availMm = Math.max(10, rowH - promptReserveMm - 2.5);
+        const lineCount = Math.max(2, Math.floor((availMm * 3.78) / linePx));
+        const linesHtml = Array.from({ length: lineCount }, (_, li) =>
+          li === 0
+            ? `<div class="work-line"><span class="work-label">วิธีทำ</span></div>`
+            : `<div class="work-line"></div>`
+        ).join('');
+        const workInner = `<div class="work-cell-inner">${promptHtml}<div class="work-lines">${linesHtml}</div></div>`;
 
         return `
         <tr style="height:${rowH}mm;">

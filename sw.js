@@ -1,7 +1,7 @@
 // ============================================================================
 // MathFlow ป.4-6 — v3.3 Service Worker (Instant App Shell SWR Cache)
 // ============================================================================
-const SW_CACHE = 'mathflow-shell-v4.1';
+const SW_CACHE = 'mathflow-shell-v4.2';
 const PRECACHE_URLS = [
   './',
   './index.html',
