@@ -4,7 +4,7 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
-import { createRapidGraderController, loadAnswerConfig } from './rapid-grader.js?v=4.0';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.1';
 import { getStudentTrail } from './grading-trail.js?v=3.6';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
@@ -114,6 +114,14 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       ex.exams = data.exams || [];
       ex.attempts = data.attempts || [];
       ex.retakeQueue = data.retake_queue || [];
+      // Sync remote exam answer keys & retest_templates from Google Sheets into localStorage
+      if (data.configs && typeof data.configs === 'object') {
+        Object.entries(data.configs).forEach(([eid, cfg]) => {
+          if (eid && cfg && typeof cfg === 'object') {
+            saveAnswerConfig(eid, cfg, { syncRemote: false });
+          }
+        });
+      }
       if (ex.exams.length > 0 && !ex.exams.some((item) => item.id === ex.currentExamId)) {
         ex.currentExamId = ex.exams[0].id;
       }

@@ -2,6 +2,7 @@
 // MathFlow ป.4-6 — Rapid Answer-Key Tap Grader (ก ข ค ง + Written + Audit Trail)
 // Local-first key & per-student trail shared with A5 OMR Scanner
 // ============================================================================
+import { apiCall } from './api.js?v=3.3';
 import {
   loadExamTrail,
   saveExamTrail,
@@ -35,11 +36,14 @@ export function loadAnswerConfig(examId, fallbackMax = 10) {
   });
 }
 
-export function saveAnswerConfig(examId, cfg) {
+export function saveAnswerConfig(examId, cfg, { syncRemote = true } = {}) {
   const norm = normalizeAnswerConfig(cfg);
   try {
     localStorage.setItem(KEY_PREFIX + examId, JSON.stringify(norm));
   } catch (_) { /* ignore quota */ }
+  if (syncRemote && examId && typeof apiCall === 'function') {
+    apiCall('save_exam_config', { exam_id: examId, config: norm }).catch(() => {});
+  }
   return norm;
 }
 
