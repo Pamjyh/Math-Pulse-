@@ -238,29 +238,61 @@
       vertical-align: top;
       padding: 6px 8px;
     }
+    .fix-table col.col-no,
+    .fix-table th.col-no,
     .fix-table td.col-no {
-      width: 11%;
+      width: 7%;
+    }
+    .fix-table col.col-why,
+    .fix-table th.col-why,
+    .fix-table td.col-why {
+      width: 22%;
+    }
+    .fix-table col.col-work,
+    .fix-table th.col-work,
+    .fix-table td.col-work {
+      width: 71%;
+    }
+    .half-mode .fix-table col.col-no,
+    .half-mode .fix-table th.col-no,
+    .half-mode .fix-table td.col-no {
+      width: 8%;
+    }
+    .half-mode .fix-table col.col-why,
+    .half-mode .fix-table th.col-why,
+    .half-mode .fix-table td.col-why {
+      width: 24%;
+    }
+    .half-mode .fix-table col.col-work,
+    .half-mode .fix-table th.col-work,
+    .half-mode .fix-table td.col-work {
+      width: 68%;
+    }
+    .fix-table td.col-no {
       text-align: center;
       vertical-align: middle;
-      font-size: 10pt;
+      font-size: 9.5pt;
       color: var(--muted);
+      padding: 4px 2px;
       border-left: 1.5px solid var(--line-dark);
+      line-height: 1.45;
+    }
+    .half-mode .fix-table td.col-no {
+      font-size: 8.5pt;
+      padding: 2px 2px;
     }
     .fix-table td.col-why {
-      width: 24%;
       vertical-align: middle;
       padding: 4px 7px;
       font-size: 9.5pt;
       line-height: 1.55;
     }
     .half-mode .fix-table td.col-why {
-      width: 26%;
       font-size: 8.4pt;
       line-height: 1.38;
       padding: 2px 5px;
     }
     .fix-table td.col-work {
-      width: 65%;
       border-right: 1.5px solid var(--line-dark);
       padding: 4px 8px;
       background-image: repeating-linear-gradient(
@@ -272,7 +304,6 @@
       );
     }
     .half-mode .fix-table td.col-work {
-      width: 63%;
       background-image: repeating-linear-gradient(
         to bottom,
         transparent 0,
@@ -475,7 +506,7 @@
       const rowH = calcRowHeightMm(opts.mode, opts.rows);
       const rowsHtml = Array.from({ length: opts.rows }, () => `
         <tr style="height:${rowH}mm;">
-          <td class="col-no">ข้อ <span class="blank blank-sm" style="min-width:24px;"></span></td>
+          <td class="col-no"><div>ข้อ</div><span class="blank" style="min-width:26px;"></span></td>
           <td class="col-why">
             <div class="cause-item"><span class="cb"></span> เดา ไม่ได้คิด</div>
             <div class="cause-item"><span class="cb"></span> อ่านโจทย์ไม่ครบ</div>
@@ -550,11 +581,16 @@
           </div>
 
           <table class="fix-table">
+            <colgroup>
+              <col class="col-no" />
+              <col class="col-why" />
+              <col class="col-work" />
+            </colgroup>
             <thead>
               <tr>
-                <th>ข้อ</th>
-                <th>ทำผิดเพราะอะไร (ขีด ✓)</th>
-                <th>วิธีทำที่ถูก (ห้ามเขียนแค่ ก. ข.)</th>
+                <th class="col-no">ข้อ</th>
+                <th class="col-why">ทำผิดเพราะอะไร (ขีด ✓)</th>
+                <th class="col-work">วิธีทำที่ถูก (ห้ามเขียนแค่ ก. ข.)</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
