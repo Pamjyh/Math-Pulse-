@@ -400,8 +400,6 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
         `}
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
           <button type="button" class="btn btn-primary btn-sm" id="rg-export-trail-csv-btn">ส่งออก CSV รายข้อ</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="rg-copy-trail-json-btn">สำรอง JSON ร่องรอย</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="rg-import-trail-json-btn">นำเข้า JSON ร่องรอย</button>
           <button type="button" class="btn btn-danger btn-sm" id="rg-clear-trail-btn">ล้างร่องรอยทั้งชุด</button>
         </div>
       `;
@@ -588,35 +586,6 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
       const trail = loadExamTrail(rg.exam.id);
       const count = exportTrailCsv(rg.exam.title, rg.students, trail, rg.config.answer_key, rg.config.mc_count);
       showToast(count > 0 ? `ดาวน์โหลด CSV ร่องรอย ${count} คนเรียบร้อยแล้ว` : 'ยังไม่มีร่องรอยการตรวจให้ส่งออก');
-    });
-
-    const copyTrailBtn = $('rg-copy-trail-json-btn');
-    if (copyTrailBtn) copyTrailBtn.addEventListener('click', async () => {
-      const payload = JSON.stringify({ exam_id: rg.exam.id, title: rg.exam.title, trail: loadExamTrail(rg.exam.id) });
-      try {
-        await navigator.clipboard.writeText(payload);
-        showToast('คัดลอก JSON ร่องรอยการตรวจแล้ว');
-      } catch (_) {
-        window.prompt('คัดลอก JSON ร่องรอย:', payload);
-      }
-    });
-
-    const importTrailBtn = $('rg-import-trail-json-btn');
-    if (importTrailBtn) importTrailBtn.addEventListener('click', () => {
-      const raw = window.prompt('วาง JSON ร่องรอยการตรวจที่สำรองไว้:');
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw);
-        const incoming = parsed && parsed.trail && typeof parsed.trail === 'object' ? parsed.trail : parsed;
-        if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('invalid');
-        const current = loadExamTrail(rg.exam.id);
-        saveExamTrail(rg.exam.id, { ...current, ...incoming });
-        loadCurrentStudentState();
-        showToast('นำเข้าร่องรอยการตรวจเรียบร้อยแล้ว');
-        render();
-      } catch (_) {
-        showToast('รูปแบบ JSON ร่องรอยไม่ถูกต้อง');
-      }
     });
 
     const clearTrailBtn = $('rg-clear-trail-btn');

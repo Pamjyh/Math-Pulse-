@@ -53,13 +53,31 @@ export function buildExamScoreRows(students, attempts, exam, mode = 'latest') {
  * Format rows as tab-separated values for Q-Info / QInfoScores / Excel paste.
  * includeMeta = false -> single score column only (paste directly into QInfoScores extension)
  * includeMeta = true  -> seat_no \t student_code \t full_name \t score \t status
+ * Optional scaling: srcMax, scaleToMax, roundMode ('exact' | 'round' | 'ceil' | 'half')
  */
-export function formatQInfoTsv(rows, { includeMeta = false, absentValue = '' } = {}) {
+export function formatQInfoTsv(rows, { includeMeta = false, absentValue = '', srcMax = 0, scaleToMax = 0, roundMode = 'exact' } = {}) {
+  const shouldScale = Number(srcMax) > 0 && Number(scaleToMax) > 0 && Number(srcMax) !== Number(scaleToMax);
   return rows.map((r) => {
-    const scoreCell = r.has_score ? String(r.score) : (r.is_absent ? absentValue : '');
+    let scoreCell = '';
+    if (r.has_score) {
+      let val = shouldScale ? (Number(r.score) / Number(srcMax)) * Number(scaleToMax) : Number(r.score);
+      if (roundMode === 'round') val = Math.round(val);
+      else if (roundMode === 'ceil') val = Math.ceil(val);
+      else if (roundMode === 'half') val = Math.round(val * 2) / 2;
+      else val = Number(val.toFixed(2));
+      scoreCell = String(val);
+    } else if (r.is_absent) {
+      scoreCell = absentValue;
+    }
     if (!includeMeta) return scoreCell;
     return [r.seat_no, r.student_code, r.full_name, scoreCell, r.status_label].join('\t');
   }).join('\n');
+}
+
+export function summarizeMissingSeats(rows) {
+  const blank = rows.filter((r) => !r.has_score && !r.is_absent).map((r) => r.seat_no);
+  const absent = rows.filter((r) => r.is_absent).map((r) => r.seat_no);
+  return { blank, absent };
 }
 
 export async function copyTextSafely(text) {

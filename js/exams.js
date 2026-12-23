@@ -3,9 +3,9 @@
 // ============================================================================
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.3';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
-import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.6';
-import { getStudentTrail, mergeRemoteTrail } from './grading-trail.js?v=4.5';
+import { buildExamScoreRows, formatQInfoTsv, summarizeMissingSeats, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=4.7';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.7';
+import { loadExamTrail, getStudentTrail, mergeRemoteTrail } from './grading-trail.js?v=4.5';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -241,6 +241,37 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       const minPass = calcMinPass(g.max_score, g.pass_percent);
       const ansCfg = loadAnswerConfig(g.exam_id, g.max_score);
       const hasTemplates = Boolean(ansCfg.retest_templates && Object.keys(ansCfg.retest_templates).length > 0);
+      // Compute top-3 most missed items across the class from synced grading trail
+      let topMissHtml = '';
+      const trailMap = loadExamTrail(g.exam_id);
+      const gradedEntries = Object.values(trailMap).filter((e) => e && Array.isArray(e.r));
+      if (gradedEntries.length > 0 && ansCfg.answer_key.some(Boolean)) {
+        const counts = [];
+        for (let qi = 0; qi < ansCfg.mc_count; qi++) {
+          const k = ansCfg.answer_key[qi];
+          if (!k) continue;
+          let wrongCnt = 0;
+          gradedEntries.forEach((e) => { if (e.r[qi] !== k) wrongCnt++; });
+          if (wrongCnt > 0) counts.push({ qNo: qi + 1, wrongCnt });
+        }
+        counts.sort((a, b) => b.wrongCnt - a.wrongCnt || a.qNo - b.qNo);
+        if (counts.length > 0) {
+          const top3 = counts.slice(0, 3);
+          const top = top3[0];
+          const grpParams = new URLSearchParams({
+            exam: g.exam_id,
+            topic: `ทบทวนรวม ${g.exam_title}`,
+            max: String(g.max_score),
+            cap: String(minPass),
+            rows: String(Math.max(3, top3.length)),
+            wrong: top3.map((x) => x.qNo).join(',')
+          });
+          topMissHtml = `<div style="margin-top:6px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.8rem;">
+            <span style="color:#B45309; font-weight:600;">ผิดมากสุด: ข้อ ${top.qNo} (${top.wrongCnt}/${gradedEntries.length} คน)</span>
+            <a href="retest-sheet.html?${escapeHtml(grpParams.toString())}" target="_blank" rel="noopener" class="retest-pill-btn">${ICON_PRINT}<span>พิมพ์ใบทบทวนข้อ ${top3.map((x) => x.qNo).join(',')}</span></a>
+          </div>`;
+        }
+      }
       const rowsHtml = g.items.map(({ item, idx }) => {
         const isAbsent = Boolean(item.latest_is_absent);
         const prevTxt = isAbsent
@@ -312,6 +343,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           <div style="padding:12px 16px; border-bottom:1px solid var(--color-border); background-color:var(--color-surface-subtle);">
             <div style="font-weight:700; font-size:0.9375rem;">[ส.${escapeHtml(g.exam_week)}] ${escapeHtml(g.exam_title)} <span class="muted" style="font-weight:500;">(${g.items.length} คน)</span></div>
             <div class="muted" style="font-size:0.8125rem; margin-top:2px;">เรื่อง ${escapeHtml(g.exam_topic)} · เต็ม <strong class="tabular">${g.max_score}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</div>
+            ${topMissHtml}
           </div>
           <div>${rowsHtml}</div>
         </div>`;
@@ -655,11 +687,31 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         }
         return r;
       });
-      const tsv = formatQInfoTsv(merged, { includeMeta: false, absentValue: '' });
+      const rawScale = window.prompt(
+        `ต้องการปรับเป็นคะแนนเต็มเท่าไรก่อนวางลง Q-Info?\n(เว้นว่าง = ใช้เต็มเดิม ${maxScore} • ตัวอย่าง: 10 หรือ 5)`,
+        String(maxScore)
+      );
+      if (rawScale === null) return; // cancelled
+      const targetMax = rawScale.trim() === '' ? maxScore : Number(rawScale.trim());
+      const validTarget = Number.isFinite(targetMax) && targetMax > 0 ? targetMax : maxScore;
+      const isScaled = validTarget !== maxScore;
+      const tsv = formatQInfoTsv(merged, {
+        includeMeta: false,
+        absentValue: '',
+        srcMax: maxScore,
+        scaleToMax: validTarget,
+        roundMode: isScaled ? 'round' : 'exact'
+      });
       try {
         await copyTextSafely(tsv);
         const filledCount = merged.filter((r) => r.has_score).length;
-        showToast(`คัดลอกคะแนน ${filledCount}/${merged.length} คน (เรียงเลขที่ 1–${merged.length}) พร้อมวางลง Q-Info แล้ว`);
+        const { blank, absent } = summarizeMissingSeats(merged);
+        const scaleNote = isScaled ? ` (ปรับเต็ม ${validTarget} ปัดจำนวนเต็ม)` : '';
+        const warnParts = [];
+        if (blank.length > 0) warnParts.push(`ยังไม่กรอกเลขที่ ${blank.join(',')}`);
+        if (absent.length > 0) warnParts.push(`ขาดสอบเลขที่ ${absent.join(',')}`);
+        const warnNote = warnParts.length > 0 ? ` • ⚠ ${warnParts.join(' / ')}` : '';
+        showToast(`คัดลอก ${filledCount}/${merged.length} คน${scaleNote}${warnNote}`);
       } catch (err) {
         showToast(err && err.message ? err.message : 'คัดลอกไม่สำเร็จ');
       }
