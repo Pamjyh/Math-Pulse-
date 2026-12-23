@@ -1620,3 +1620,53 @@ a {
     min-height: 44px;
   }
 }
+
+
+/* ===== v3.5 Grading Audit Trail & Item Analysis ===== */
+.rg-trail-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--st-done-bg);
+  color: var(--st-done-fg);
+  border: 1px solid var(--st-done-bd);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.rg-ia-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.rg-ia-row {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.rg-ia-row.is-review {
+  border-color: var(--st-miss-bd);
+  background-color: var(--st-miss-bg);
+}
+
+.rg-ia-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--color-surface-subtle);
+  overflow: hidden;
+}
+
+.rg-ia-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s var(--ease-out);
+}

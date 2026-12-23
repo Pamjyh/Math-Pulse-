@@ -1,0 +1,181 @@
+// ============================================================================
+// MathFlow ป.4-6 — Shared Grading Trail (Per-Student Response Audit + Item Analysis)
+// Compact localStorage store shared between Rapid Grader & A5 OMR Scanner
+// ============================================================================
+import { downloadCsv } from './csv-utils.js?v=2.4';
+
+const TRAIL_PREFIX = 'mf_grading_trail_v1_';
+const CHOICES = ['ก', 'ข', 'ค', 'ง'];
+
+function storageKey(examId) {
+  return `${TRAIL_PREFIX}${examId || 'default'}`;
+}
+
+export function loadExamTrail(examId) {
+  if (!examId) return {};
+  try {
+    const raw = localStorage.getItem(storageKey(examId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export function saveExamTrail(examId, trailObj) {
+  if (!examId) return false;
+  try {
+    localStorage.setItem(storageKey(examId), JSON.stringify(trailObj || {}));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function saveStudentTrail(examId, studentId, { responses = [], writtenScore = 0, source = 'rapid', mcCount = 0 }) {
+  if (!examId || !studentId) return { ok: false, trail: {} };
+  const trail = loadExamTrail(examId);
+  const cleanLen = mcCount > 0 ? mcCount : responses.length;
+  const cleanResp = Array.from({ length: cleanLen }, (_, i) => {
+    const ch = String(responses[i] || '').trim();
+    return CHOICES.includes(ch) ? ch : '';
+  });
+  trail[studentId] = {
+    r: cleanResp,
+    w: Number(writtenScore) || 0,
+    s: source === 'omr' ? 'omr' : 'rapid',
+    t: new Date().toISOString()
+  };
+  const ok = saveExamTrail(examId, trail);
+  return { ok, trail, entry: trail[studentId] };
+}
+
+export function getStudentTrail(examId, studentId, targetMcCount = 0) {
+  const trail = loadExamTrail(examId);
+  const raw = trail[studentId];
+  if (!raw || !Array.isArray(raw.r)) return null;
+  const savedLen = raw.r.length;
+  const drift = targetMcCount > 0 && savedLen !== targetMcCount;
+  const responses = targetMcCount > 0
+    ? Array.from({ length: targetMcCount }, (_, i) => (CHOICES.includes(raw.r[i]) ? raw.r[i] : ''))
+    : [...raw.r];
+  return {
+    responses,
+    writtenScore: Number(raw.w) || 0,
+    source: raw.s === 'omr' ? 'omr' : 'rapid',
+    checkedAt: raw.t || '',
+    savedLen,
+    drift
+  };
+}
+
+export function deleteStudentTrail(examId, studentId) {
+  if (!examId || !studentId) return false;
+  const trail = loadExamTrail(examId);
+  if (!(studentId in trail)) return true;
+  delete trail[studentId];
+  return saveExamTrail(examId, trail);
+}
+
+export function clearExamTrail(examId) {
+  if (!examId) return;
+  try { localStorage.removeItem(storageKey(examId)); } catch (_) { /* ignore */ }
+}
+
+export function formatThaiShortTime(isoStr) {
+  if (!isoStr) return '';
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm} ${hh}:${mi}`;
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
+ * Compute per-question Item Analysis from saved grading trail.
+ * Only counts students who have a saved entry; reports blank separately.
+ */
+export function computeItemAnalysis(trail, answerKey = [], mcCount = 0) {
+  const entries = Object.values(trail || {}).filter((e) => e && Array.isArray(e.r));
+  const totalGraded = entries.length;
+  const count = Math.max(mcCount, answerKey.length);
+
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const key = CHOICES.includes(answerKey[i]) ? answerKey[i] : '';
+    const dist = { 'ก': 0, 'ข': 0, 'ค': 0, 'ง': 0 };
+    let blank = 0;
+    let correct = 0;
+    let answered = 0;
+
+    entries.forEach((e) => {
+      const ch = e.r[i] || '';
+      if (CHOICES.includes(ch)) {
+        dist[ch]++;
+        answered++;
+        if (key && ch === key) correct++;
+      } else {
+        blank++;
+      }
+    });
+
+    const pctCorrect = (key && answered > 0) ? Math.round((correct / answered) * 100) : null;
+    // Find top wrong choice (distractor)
+    let topDistractor = '';
+    let topDistractorCount = 0;
+    CHOICES.forEach((ch) => {
+      if (ch !== key && dist[ch] > topDistractorCount) {
+        topDistractor = ch;
+        topDistractorCount = dist[ch];
+      }
+    });
+
+    items.push({
+      qNo: i + 1,
+      key,
+      answered,
+      blank,
+      correct,
+      pctCorrect,
+      dist,
+      topDistractor,
+      topDistractorCount,
+      needsReview: pctCorrect !== null && pctCorrect < 50
+    });
+  }
+
+  return { totalGraded, items };
+}
+
+export function exportTrailCsv(examTitle, students, trail, answerKey = [], mcCount = 0) {
+  const qHeaders = Array.from({ length: mcCount }, (_, i) => `ข้อ ${i + 1}${answerKey[i] ? ` (${answerKey[i]})` : ''}`);
+  const headers = ['เลขที่', 'ชื่อ-นามสกุล', 'ชื่อเล่น', ...qHeaders, 'ข้อเขียน', 'แหล่งตรวจ', 'เวลาตรวจ'];
+  const sorted = [...students].sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
+
+  const rows = sorted
+    .filter((s) => trail && trail[s.id])
+    .map((s) => {
+      const e = trail[s.id];
+      const respCols = Array.from({ length: mcCount }, (_, i) => (e.r && e.r[i]) || '');
+      return [
+        s.seat_no,
+        s.full_name || '',
+        s.nickname || '',
+        ...respCols,
+        Number(e.w) || 0,
+        e.s === 'omr' ? 'สแกน A5' : 'กดเฉลยเร็ว',
+        formatThaiShortTime(e.t)
+      ];
+    });
+
+  const safeTitle = String(examTitle || 'exam').replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]/g, '_').slice(0, 32);
+  downloadCsv(`MathFlow_Trail_${safeTitle}.csv`, headers, rows);
+  return rows.length;
+}

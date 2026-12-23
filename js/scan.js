@@ -3,6 +3,7 @@
 // Zero impact on main app load time (OpenCV.js loads strictly on demand)
 // ============================================================================
 import { downloadCsv } from './csv-utils.js?v=2.4';
+import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=3.5';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -287,7 +288,8 @@ function renderBatchTable() {
               <td class="tabular" style="padding:8px;">${r.mc_score} (${r.mc_correct}/${state.mcCount})</td>
               <td class="tabular" style="padding:8px;">${r.written_score}</td>
               <td class="tabular" style="padding:8px; font-weight:700;">${r.total_score}</td>
-              <td style="padding:8px; text-align:right;">
+              <td style="padding:8px; text-align:right; white-space:nowrap;">
+                ${state.exam && state.exam.id ? `<button type="button" class="btn btn-secondary btn-sm" style="margin-right:4px;" data-view-batch="${escapeHtml(r.student_id || idx)}">ดู/แก้</button>` : ''}
                 <button type="button" class="btn btn-secondary btn-sm" data-del-batch="${escapeHtml(r.student_id || idx)}">ลบ</button>
               </td>
             </tr>`).join('')}
@@ -295,10 +297,36 @@ function renderBatchTable() {
       </table>
     </div>
   `;
+  wrap.querySelectorAll('[data-view-batch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.viewBatch;
+      const row = state.batch.find((x, i) => String(x.student_id || i) === id);
+      if (!row || !state.exam || !state.exam.id) return;
+      const saved = getStudentTrail(state.exam.id, row.student_id, state.mcCount);
+      if (!saved) return showToast('ไม่พบร่องรอยรายข้อของนักเรียนคนนี้');
+      const key = getNormalizedKey();
+      state.lastScan = {
+        seatNo: Number(row.seat_no) || 0,
+        writtenScore: saved.writtenScore,
+        results: saved.responses.map((ch, idx) => ({
+          qNo: idx + 1,
+          detected: ch,
+          ambiguous: !ch && Boolean(key[idx]),
+          fill: ch ? 1 : 0,
+          scores: []
+        }))
+      };
+      renderScanResult();
+      $('scan-result-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast(`เปิดร่องรอยของ ${row.name} เพื่อดู/แก้ไขแล้ว`);
+    });
+  });
+
   wrap.querySelectorAll('[data-del-batch]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.delBatch;
       state.batch = state.batch.filter((x, i) => String(x.student_id || i) !== id);
+      if (state.exam && state.exam.id) deleteStudentTrail(state.exam.id, id);
       saveBatch();
       renderBatchTable();
     });
@@ -745,9 +773,18 @@ function bindEvents() {
     };
     if (idx >= 0) state.batch[idx] = row;
     else state.batch.push(row);
+    // Persist shared per-student response trail so rapid-grader can inspect/edit later
+    if (state.exam && state.exam.id) {
+      saveStudentTrail(state.exam.id, stuId, {
+        responses: state.lastScan.results.map((r) => r.detected || ''),
+        writtenScore: totals.written,
+        source: 'omr',
+        mcCount: state.mcCount
+      });
+    }
     saveBatch();
     renderBatchTable();
-    showToast(`บันทึกคะแนน ${name} = ${totals.total} แล้ว`);
+    showToast(`บันทึกคะแนนและร่องรอย ${name} = ${totals.total} แล้ว`);
   });
 
   $('clear-scan-btn').addEventListener('click', () => {

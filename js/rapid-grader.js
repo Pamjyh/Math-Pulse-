@@ -1,7 +1,17 @@
 // ============================================================================
-// MathFlow ป.4-6 — Rapid Answer-Key Tap Grader (ก ข ค ง + Written Score)
-// Local-first key persistence with JSON contract export/import for docx chat
+// MathFlow ป.4-6 — Rapid Answer-Key Tap Grader (ก ข ค ง + Written + Audit Trail)
+// Local-first key & per-student trail shared with A5 OMR Scanner
 // ============================================================================
+import {
+  loadExamTrail,
+  saveExamTrail,
+  saveStudentTrail,
+  getStudentTrail,
+  clearExamTrail,
+  formatThaiShortTime,
+  computeItemAnalysis,
+  exportTrailCsv
+} from './grading-trail.js?v=3.5';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const KEY_PREFIX = 'mf_answer_cfg_v1_';
@@ -65,12 +75,38 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     config: null,
     responses: [],
     writtenScore: '',
-    mode: 'grade', // 'grade' | 'key'
+    currentTrailMeta: null, // { source, checkedAt, savedLen, drift }
+    mode: 'grade', // 'grade' | 'key' | 'analysis'
     isOpen: false,
     keyListenerAttached: false
   };
 
   function getSheet() { return $('rapid-grader-sheet'); }
+
+  function loadCurrentStudentState() {
+    const st = rg.students[rg.studentIdx];
+    if (!st || !rg.exam) {
+      rg.responses = Array(rg.config.mc_count).fill('');
+      rg.writtenScore = '';
+      rg.currentTrailMeta = null;
+      return;
+    }
+    const saved = getStudentTrail(rg.exam.id, st.id, rg.config.mc_count);
+    if (saved) {
+      rg.responses = saved.responses;
+      rg.writtenScore = saved.writtenScore > 0 ? String(saved.writtenScore) : '';
+      rg.currentTrailMeta = {
+        source: saved.source,
+        checkedAt: saved.checkedAt,
+        savedLen: saved.savedLen,
+        drift: saved.drift
+      };
+    } else {
+      rg.responses = Array(rg.config.mc_count).fill('');
+      rg.writtenScore = '';
+      rg.currentTrailMeta = null;
+    }
+  }
 
   function calcResult() {
     const cfg = rg.config;
@@ -103,8 +139,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     rg.students = [...students].sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
     rg.studentIdx = Math.max(0, rg.students.findIndex((s) => s.id === initialStudentId));
     rg.config = loadAnswerConfig(exam.id, exam.max_score);
-    rg.responses = Array(rg.config.mc_count).fill('');
-    rg.writtenScore = '';
+    loadCurrentStudentState();
     const hasAnyKey = rg.config.answer_key.some(Boolean);
     rg.mode = hasAnyKey ? 'grade' : 'key';
     rg.isOpen = true;
@@ -125,13 +160,8 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     if (sheet) sheet.classList.add('hidden');
   }
 
-  function resetCurrentResponses() {
-    rg.responses = Array(rg.config.mc_count).fill('');
-    rg.writtenScore = '';
-  }
-
   function handleKeydown(e) {
-    if (!rg.isOpen) return;
+    if (!rg.isOpen || rg.mode === 'analysis') return;
     if (e.key === 'Escape') {
       close();
       return;
@@ -155,7 +185,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
 
   function fillNextSlot(choice) {
     const arr = rg.mode === 'key' ? rg.config.answer_key : rg.responses;
-    let idx = arr.findIndex((v) => !v);
+    const idx = arr.findIndex((v) => !v);
     if (idx === -1) return;
     arr[idx] = choice;
     if (rg.mode === 'key') {
@@ -186,19 +216,29 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
       render();
       return;
     }
+
+    // Save per-student grading audit trail (shared with scan.html)
+    const { ok: trailSaved } = saveStudentTrail(rg.exam.id, st.id, {
+      responses: rg.responses,
+      writtenScore: res.wNum,
+      source: 'rapid',
+      mcCount: rg.config.mc_count
+    });
+    if (!trailSaved) {
+      showToast('พื้นที่เบราว์เซอร์เต็ม — บันทึกร่องรอยการตรวจไม่ได้');
+    }
+
     if (typeof onApplyScore === 'function') {
       onApplyScore(st.id, res.clampedTotal, res);
     }
     const maxNote = res.total > res.examMax ? ` (ปรับไม่เกินเต็ม ${res.examMax})` : '';
-    showToast(`ให้คะแนน ${st.nickname} = ${res.clampedTotal}/${res.examMax}${maxNote}`);
+    showToast(`บันทึก ${st.nickname} = ${res.clampedTotal}/${res.examMax}${maxNote}`);
+
     if (goNext && rg.studentIdx < rg.students.length - 1) {
       rg.studentIdx++;
-      resetCurrentResponses();
-      render();
-    } else {
-      resetCurrentResponses();
-      render();
     }
+    loadCurrentStudentState();
+    render();
   }
 
   function render() {
@@ -208,6 +248,8 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     const st = rg.students[rg.studentIdx];
     const cfg = rg.config;
     const res = calcResult();
+    const trailMap = loadExamTrail(rg.exam.id);
+    const gradedCount = rg.students.filter((s) => Boolean(trailMap[s.id])).length;
     const minPass = Number(((Number(rg.exam.max_score) * Number(rg.exam.pass_percent || 50)) / 100).toFixed(2));
     const willPass = res.clampedTotal >= minPass;
 
@@ -221,8 +263,9 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
 
     const modeTabs = `
       <div class="subtab-bar" style="max-width:none; margin-bottom:12px;">
-        <button type="button" class="subtab-btn ${rg.mode === 'grade' ? 'active' : ''}" data-rg-mode="grade">ตรวจนักเรียน</button>
-        <button type="button" class="subtab-btn ${rg.mode === 'key' ? 'active' : ''}" data-rg-mode="key">ตั้งเฉลย (${res.keyed}/${cfg.mc_count} ข้อ)</button>
+        <button type="button" class="subtab-btn ${rg.mode === 'grade' ? 'active' : ''}" data-rg-mode="grade">ตรวจ (${gradedCount}/${rg.students.length})</button>
+        <button type="button" class="subtab-btn ${rg.mode === 'key' ? 'active' : ''}" data-rg-mode="key">ตั้งเฉลย (${res.keyed}/${cfg.mc_count})</button>
+        <button type="button" class="subtab-btn ${rg.mode === 'analysis' ? 'active' : ''}" data-rg-mode="analysis">วิเคราะห์รายข้อ</button>
       </div>`;
 
     if (rg.mode === 'key') {
@@ -268,7 +311,65 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
           <button type="button" class="btn btn-secondary btn-sm" id="rg-clear-key-btn">ล้างเฉลย</button>
         </div>
       `;
+    } else if (rg.mode === 'analysis') {
+      const ia = computeItemAnalysis(trailMap, cfg.answer_key, cfg.mc_count);
+      const reviewItems = ia.items.filter((x) => x.needsReview);
+      mount.innerHTML = `
+        ${modeTabs}
+        <div class="rg-score-strip">
+          <div>
+            <span class="muted" style="font-size:0.8125rem;">ร่องรอยการตรวจที่บันทึกไว้</span>
+            <div class="tabular" style="font-weight:700; font-size:1.125rem;">${ia.totalGraded}/${rg.students.length} คน</div>
+          </div>
+          <div style="text-align:right;">
+            <span class="muted" style="font-size:0.8125rem;">ข้อที่ควรทบทวน (&lt; 50% ถูก)</span>
+            <div class="tabular" style="font-weight:700; font-size:1.125rem; color:${reviewItems.length > 0 ? 'var(--st-miss-fg)' : 'var(--st-done-fg)'};">${reviewItems.length} ข้อ</div>
+          </div>
+        </div>
+        ${ia.totalGraded === 0 ? `
+          <div class="empty-state">ยังไม่มีร่องรอยการตรวจ — เมื่อกดบันทึกนักเรียนในแท็บ "ตรวจ" หรือจากหน้าสแกน A5 ผลวิเคราะห์จะขึ้นที่นี่อัตโนมัติครับ</div>
+        ` : `
+          <div class="rg-ia-list">
+            ${ia.items.map((it) => {
+              const pct = it.pctCorrect;
+              const barColor = pct === null ? 'var(--color-border-strong)' : (pct >= 70 ? 'var(--st-done-bar)' : (pct >= 50 ? 'var(--st-inc-bar)' : 'var(--st-miss-bar)'));
+              const distractorTxt = it.topDistractor ? `ตัวลวงยอดนิยม: ${it.topDistractor} (${it.topDistractorCount} คน)` : '';
+              return `
+                <div class="rg-ia-row ${it.needsReview ? 'is-review' : ''}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                    <div style="font-weight:700; font-size:0.875rem;">
+                      ข้อ ${it.qNo} ${it.key ? `<span class="muted" style="font-weight:500;">(เฉลย ${it.key})</span>` : ''}
+                    </div>
+                    <div class="tabular" style="font-size:0.8125rem; font-weight:700; color:${it.needsReview ? 'var(--st-miss-fg)' : 'var(--color-ink)'};">
+                      ${pct === null ? `ตอบ ${it.answered} คน` : `ถูก ${pct}% (${it.correct}/${it.answered})`}
+                    </div>
+                  </div>
+                  <div class="rg-ia-bar"><div class="rg-ia-fill" style="width:${pct ?? 0}%; background:${barColor};"></div></div>
+                  <div class="muted" style="font-size:0.75rem; margin-top:4px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <span>ก:${it.dist['ก']} · ข:${it.dist['ข']} · ค:${it.dist['ค']} · ง:${it.dist['ง']}${it.blank > 0 ? ` · เว้น:${it.blank}` : ''}</span>
+                    <span>${distractorTxt}</span>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        `}
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+          <button type="button" class="btn btn-primary btn-sm" id="rg-export-trail-csv-btn">ส่งออก CSV รายข้อ</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rg-copy-trail-json-btn">สำรอง JSON ร่องรอย</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rg-import-trail-json-btn">นำเข้า JSON ร่องรอย</button>
+          <button type="button" class="btn btn-danger btn-sm" id="rg-clear-trail-btn">ล้างร่องรอยทั้งชุด</button>
+        </div>
+      `;
     } else {
+      const meta = rg.currentTrailMeta;
+      const trailBadge = meta
+        ? `<span class="rg-trail-badge">✓ ตรวจแล้ว · ${meta.source === 'omr' ? 'สแกน A5' : 'กดเร็ว'}${meta.checkedAt ? ` ${formatThaiShortTime(meta.checkedAt)}` : ''}</span>`
+        : `<span class="muted" style="font-size:0.75rem;">ยังไม่มีร่องรอยการตรวจ</span>`;
+
+      const driftWarn = (meta && meta.drift)
+        ? `<div class="alert alert-warn" style="margin-bottom:8px; font-size:0.75rem;">จำนวนข้อที่เคยบันทึก (${meta.savedLen} ข้อ) ต่างจากตั้งค่าปัจจุบัน (${cfg.mc_count} ข้อ) กรุณาตรวจสอบก่อนบันทึกซ้ำ</div>`
+        : '';
+
       const rowsHtml = Array.from({ length: cfg.mc_count }, (_, i) => {
         const key = cfg.answer_key[i] || '';
         const ans = rg.responses[i] || '';
@@ -295,11 +396,16 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
           <button type="button" class="btn btn-secondary btn-sm" id="rg-prev-stu" ${rg.studentIdx <= 0 ? 'disabled' : ''} aria-label="นักเรียนก่อนหน้า">ก่อนหน้า</button>
           <select id="rg-stu-select" class="form-select" style="flex:1;" aria-label="เลือกนักเรียน">
             ${rg.students.map((s, idx) => `
-              <option value="${idx}" ${idx === rg.studentIdx ? 'selected' : ''}>เลขที่ ${s.seat_no} — ${escapeHtml(s.nickname)} (${escapeHtml(s.full_name)})</option>
+              <option value="${idx}" ${idx === rg.studentIdx ? 'selected' : ''}>เลขที่ ${s.seat_no} — ${escapeHtml(s.nickname)} (${escapeHtml(s.full_name)})${trailMap[s.id] ? ' ✓' : ''}</option>
             `).join('')}
           </select>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-next-stu" ${rg.studentIdx >= rg.students.length - 1 ? 'disabled' : ''} aria-label="นักเรียนถัดไป">ถัดไป</button>
         </div>
+        <div style="margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          ${trailBadge}
+          <span class="muted tabular" style="font-size:0.75rem;">ตอบแล้ว ${res.answered}/${cfg.mc_count} ข้อ</span>
+        </div>
+        ${driftWarn}
 
         <div class="rg-score-strip">
           <div>
@@ -308,9 +414,10 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
           </div>
           ${cfg.written_max > 0 ? `
             <div style="display:flex; align-items:center; gap:6px;">
-              <label for="rg-written-input" class="muted" style="font-size:0.8125rem; white-space:nowrap;">ข้อเขียน</label>
+              <label for="rg-written-input" class="muted" style="font-size:0.8125rem; white-space:nowrap;">ข้อเขียน (/${cfg.written_max})</label>
               <input id="rg-written-input" type="number" inputmode="decimal" step="0.5" min="0" max="${cfg.written_max}" value="${escapeHtml(rg.writtenScore)}" placeholder="/${cfg.written_max}" class="score-input tabular" />
-            </div>` : ''}
+            </div>` : `
+            <button type="button" class="btn btn-secondary btn-sm" id="rg-enable-written-btn">+ ข้อเขียน</button>`}
           <div style="text-align:right;">
             <span class="muted" style="font-size:0.8125rem;">รวมคะแนน</span>
             <div id="rg-live-total" class="tabular" style="font-weight:700; font-size:1.25rem; color:${willPass ? 'var(--st-done-fg)' : 'var(--st-inc-fg)'};">
@@ -322,13 +429,13 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
         <div class="rg-grid">${rowsHtml}</div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="rg-clear-ans-btn">ล้างคำตอบ</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rg-clear-ans-btn">ล้างบนจอ</button>
           <button type="button" class="btn btn-primary" style="flex:1;" id="rg-apply-next-btn">
-            ใส่คะแนน${st ? ` ${escapeHtml(st.nickname)}` : ''} ${rg.studentIdx < rg.students.length - 1 ? '& ไปคนถัดไป' : '(คนสุดท้าย)'}
+            บันทึก${st ? ` ${escapeHtml(st.nickname)}` : ''} ${rg.studentIdx < rg.students.length - 1 ? '& ไปคนถัดไป' : '(คนสุดท้าย)'}
           </button>
         </div>
         <p class="muted" style="margin:8px 0 0; font-size:0.75rem;">
-          คีย์ลัด: กด <strong>1/2/3/4</strong> หรือ <strong>ก/ข/ค/ง</strong> เพื่อไล่ข้อ · <strong>Backspace</strong> ลบข้อล่าสุด · <strong>Enter</strong> ใส่คะแนนแล้วไปคนถัดไป (อย่าลืมกด "บันทึกคะแนนสอบทั้งหมด" หลังตรวจเสร็จ)
+          คีย์ลัด: กด <strong>1/2/3/4</strong> หรือ <strong>ก/ข/ค/ง</strong> เพื่อไล่ข้อ · <strong>Backspace</strong> ลบข้อล่าสุด · <strong>Enter</strong> บันทึกแล้วไปคนถัดไป (อย่าลืมกด "บันทึกคะแนนสอบทั้งหมด" ในหน้าหลักเพื่อส่งขึ้น Google Sheets)
         </p>
       `;
     }
@@ -340,6 +447,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     mount.querySelectorAll('[data-rg-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         rg.mode = btn.dataset.rgMode;
+        if (rg.mode === 'grade') loadCurrentStudentState();
         render();
       });
     });
@@ -354,13 +462,24 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
         written_max: wMaxInp ? wMaxInp.value : rg.config.written_max,
         answer_key: rg.config.answer_key
       });
-      rg.responses = rg.responses.slice(0, rg.config.mc_count);
-      while (rg.responses.length < rg.config.mc_count) rg.responses.push('');
+      loadCurrentStudentState();
       render();
     };
     if (mcInp) mcInp.addEventListener('change', applyCfgInputs);
     if (ptsInp) ptsInp.addEventListener('change', applyCfgInputs);
     if (wMaxInp) wMaxInp.addEventListener('change', applyCfgInputs);
+
+    const enableWrittenBtn = $('rg-enable-written-btn');
+    if (enableWrittenBtn) enableWrittenBtn.addEventListener('click', () => {
+      const raw = window.prompt('กำหนดคะแนนข้อเขียนเต็ม (เช่น 5 หรือ 10):', '5');
+      if (raw === null) return;
+      const val = Math.max(0, Math.min(200, Number(raw) || 0));
+      if (val <= 0) return;
+      rg.config = saveAnswerConfig(rg.exam.id, { ...rg.config, written_max: val });
+      render();
+      const inp = $('rg-written-input');
+      if (inp) inp.focus();
+    });
 
     mount.querySelectorAll('[data-rg-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -410,7 +529,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
       try {
         const parsed = JSON.parse(raw);
         rg.config = saveAnswerConfig(rg.exam.id, parsed);
-        rg.responses = Array(rg.config.mc_count).fill('');
+        loadCurrentStudentState();
         showToast('นำเข้าเฉลยเรียบร้อยแล้ว');
         render();
       } catch (_) {
@@ -418,10 +537,56 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
       }
     });
 
+    // Item analysis & trail backup/export controls
+    const exportTrailBtn = $('rg-export-trail-csv-btn');
+    if (exportTrailBtn) exportTrailBtn.addEventListener('click', () => {
+      const trail = loadExamTrail(rg.exam.id);
+      const count = exportTrailCsv(rg.exam.title, rg.students, trail, rg.config.answer_key, rg.config.mc_count);
+      showToast(count > 0 ? `ดาวน์โหลด CSV ร่องรอย ${count} คนเรียบร้อยแล้ว` : 'ยังไม่มีร่องรอยการตรวจให้ส่งออก');
+    });
+
+    const copyTrailBtn = $('rg-copy-trail-json-btn');
+    if (copyTrailBtn) copyTrailBtn.addEventListener('click', async () => {
+      const payload = JSON.stringify({ exam_id: rg.exam.id, title: rg.exam.title, trail: loadExamTrail(rg.exam.id) });
+      try {
+        await navigator.clipboard.writeText(payload);
+        showToast('คัดลอก JSON ร่องรอยการตรวจแล้ว');
+      } catch (_) {
+        window.prompt('คัดลอก JSON ร่องรอย:', payload);
+      }
+    });
+
+    const importTrailBtn = $('rg-import-trail-json-btn');
+    if (importTrailBtn) importTrailBtn.addEventListener('click', () => {
+      const raw = window.prompt('วาง JSON ร่องรอยการตรวจที่สำรองไว้:');
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const incoming = parsed && parsed.trail && typeof parsed.trail === 'object' ? parsed.trail : parsed;
+        if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('invalid');
+        const current = loadExamTrail(rg.exam.id);
+        saveExamTrail(rg.exam.id, { ...current, ...incoming });
+        loadCurrentStudentState();
+        showToast('นำเข้าร่องรอยการตรวจเรียบร้อยแล้ว');
+        render();
+      } catch (_) {
+        showToast('รูปแบบ JSON ร่องรอยไม่ถูกต้อง');
+      }
+    });
+
+    const clearTrailBtn = $('rg-clear-trail-btn');
+    if (clearTrailBtn) clearTrailBtn.addEventListener('click', () => {
+      if (!window.confirm('ต้องการล้างร่องรอยการตรวจรายข้อทั้งหมดของข้อสอบชุดนี้ใช่หรือไม่? (คะแนนรวมที่บันทึกไว้ใน Google Sheets จะยังอยู่)')) return;
+      clearExamTrail(rg.exam.id);
+      loadCurrentStudentState();
+      showToast('ล้างร่องรอยการตรวจแล้ว');
+      render();
+    });
+
     const stuSel = $('rg-stu-select');
     if (stuSel) stuSel.addEventListener('change', (e) => {
       rg.studentIdx = Number(e.target.value) || 0;
-      resetCurrentResponses();
+      loadCurrentStudentState();
       render();
     });
 
@@ -429,7 +594,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     if (prevBtn) prevBtn.addEventListener('click', () => {
       if (rg.studentIdx > 0) {
         rg.studentIdx--;
-        resetCurrentResponses();
+        loadCurrentStudentState();
         render();
       }
     });
@@ -438,7 +603,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     if (nextBtn) nextBtn.addEventListener('click', () => {
       if (rg.studentIdx < rg.students.length - 1) {
         rg.studentIdx++;
-        resetCurrentResponses();
+        loadCurrentStudentState();
         render();
       }
     });
@@ -457,7 +622,8 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
 
     const clearAnsBtn = $('rg-clear-ans-btn');
     if (clearAnsBtn) clearAnsBtn.addEventListener('click', () => {
-      resetCurrentResponses();
+      rg.responses = Array(rg.config.mc_count).fill('');
+      rg.writtenScore = '';
       render();
     });
 
