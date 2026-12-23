@@ -632,18 +632,22 @@
     let seedOffset = 0;
     let showKey = false;
 
+    const _tplCache = new Map();
     function loadTemplates(id) {
       if (!id) return null;
+      if (_tplCache.has(id)) return _tplCache.get(id);
+      let result = null;
       try {
         const raw = localStorage.getItem('mf_answer_cfg_v1_' + id);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        return (parsed && parsed.retest_templates && typeof parsed.retest_templates === 'object')
-          ? parsed.retest_templates
-          : null;
-      } catch (_) {
-        return null;
-      }
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.retest_templates && typeof parsed.retest_templates === 'object') {
+            result = parsed.retest_templates;
+          }
+        }
+      } catch (_) { /* ignore */ }
+      _tplCache.set(id, result);
+      return result;
     }
 
     // Deterministic string hash for stable per-student randomization

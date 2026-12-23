@@ -38,10 +38,17 @@ export function loadAnswerConfig(examId, fallbackMax = 10) {
 
 export function saveAnswerConfig(examId, cfg, { syncRemote = true } = {}) {
   const norm = normalizeAnswerConfig(cfg);
+  const nextStr = JSON.stringify(norm);
+  let changed = true;
   try {
-    localStorage.setItem(KEY_PREFIX + examId, JSON.stringify(norm));
+    const prevStr = localStorage.getItem(KEY_PREFIX + examId);
+    if (prevStr === nextStr) {
+      changed = false;
+    } else {
+      localStorage.setItem(KEY_PREFIX + examId, nextStr);
+    }
   } catch (_) { /* ignore quota */ }
-  if (syncRemote && examId && typeof apiCall === 'function') {
+  if (changed && syncRemote && examId && typeof apiCall === 'function') {
     apiCall('save_exam_config', { exam_id: examId, config: norm }).catch(() => {});
   }
   return norm;
