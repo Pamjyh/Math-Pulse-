@@ -1,0 +1,230 @@
+/* ============================================================================
+ * MathFlow ป.4-6 — A5 2-Up Answer Sheet (100% Scale) & OMR Scanner Styles
+ * ============================================================================ */
+
+.scan-body {
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  min-height: 100dvh;
+}
+
+.scan-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 16px;
+}
+
+.scan-topbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.scan-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scan-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.scan-sub {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.scan-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.scan-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.scan-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scan-video-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #09090B;
+}
+
+.scan-video-wrap video {
+  width: 100%;
+  display: block;
+}
+
+.scan-guide-frame {
+  position: absolute;
+  inset: 8% 12%;
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.scan-canvas-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.scan-canvas {
+  width: 100%;
+  min-height: 160px;
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  display: block;
+}
+
+.scan-result-meta {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.scan-bubble-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+
+.scan-q-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.scan-q-card.is-ambig {
+  border-color: var(--st-inc-bd);
+  background: var(--st-inc-bg);
+}
+
+.scan-q-card.is-right {
+  border-color: var(--st-done-bd);
+  background: var(--st-done-bg);
+}
+
+.scan-q-card.is-wrong {
+  border-color: var(--st-miss-bd);
+  background: var(--st-miss-bg);
+}
+
+/* ===== A4 Landscape 2-Up A5 Print Sheet (Exact mm Geometry) ===== */
+.print-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 16px;
+}
+
+.a4-sheet {
+  width: 297mm;
+  height: 210mm;
+  background: #FFFFFF;
+  color: #000000;
+  display: grid;
+  grid-template-columns: 148.5mm 148.5mm;
+  position: relative;
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--color-border-strong);
+  flex-shrink: 0;
+  page-break-after: always;
+  break-after: page;
+}
+
+.a4-sheet:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+.a4-cut-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 148.5mm;
+  width: 0;
+  border-left: 0.4mm dashed #71717A;
+  pointer-events: none;
+}
+
+.a5-card {
+  width: 148.5mm;
+  height: 210mm;
+  position: relative;
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.a5-svg {
+  width: 148.5mm;
+  height: 210mm;
+  display: block;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  html, body, .scan-body, .scan-main, .print-preview-wrap {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .a4-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .scan-canvas-grid {
+    grid-template-columns: 1fr;
+  }
+  .a4-sheet {
+    transform: scale(0.45);
+    transform-origin: top left;
+    margin-bottom: -115mm;
+  }
+}

@@ -2,7 +2,9 @@
 // MathFlow ป.4-6 — v3.3 Exams & Retake Queue (Keyboard Nav + Live Summary)
 // ============================================================================
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=3.3';
-import { ICON_TRASH, ICON_CHECK } from './icons.js?v=3.3';
+import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
+import { buildExamScoreRows, formatQInfoTsv, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=3.4';
+import { createRapidGraderController, loadAnswerConfig } from './rapid-grader.js?v=3.4';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -17,6 +19,8 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     saving: false,
     loadSeq: 0
   };
+
+  let rapidGrader = null;
 
   function getActiveClasses() {
     const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
@@ -411,6 +415,12 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           <p class="muted" style="margin:0;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
           <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">${ICON_TRASH}<span>ลบข้อสอบ</span></button>
         </div>
+        <div class="exam-action-row">
+          <button type="button" id="open-rapid-grader-btn" class="btn btn-primary btn-sm">${ICON_BOLT}<span>กดเฉลยเร็ว ก–ง</span></button>
+          <button type="button" id="open-scan-sheet-btn" class="btn btn-secondary btn-sm">${ICON_PRINT}<span>สแกน A5 / กระดาษคำตอบ</span></button>
+          <button type="button" id="copy-qinfo-btn" class="btn btn-secondary btn-sm">${ICON_COPY}<span>คัดลอกคะแนนลง Q-Info</span></button>
+          <button type="button" id="export-qinfo-csv-btn" class="btn btn-secondary btn-sm">${ICON_DOWNLOAD}<span>CSV (Excel/Q-Info)</span></button>
+        </div>
         <div id="exam-live-summary" class="counts-row" style="padding-top:8px; border-top:1px solid var(--color-border);"></div>
       </div>
 
@@ -499,6 +509,93 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     attachKeyboardNav(container, '[data-score-input]');
     updateScoreEntrySummary(container, students, maxScore, passPct);
     on('save-initial-scores-btn', 'click', () => saveInitialScores(currentExam, students, maxScore));
+
+    on('open-rapid-grader-btn', 'click', () => {
+      if (!rapidGrader) {
+        rapidGrader = createRapidGraderController({
+          $,
+          escapeHtml,
+          showToast,
+          onApplyScore: (stuId, totalScore) => {
+            const absBtn = container.querySelector(`[data-abs-toggle="${stuId}"]`);
+            if (absBtn && absBtn.classList.contains('active')) {
+              absBtn.classList.remove('active');
+              absBtn.setAttribute('aria-pressed', 'false');
+            }
+            const inp = container.querySelector(`[data-score-input="${stuId}"]`);
+            if (inp) {
+              inp.disabled = false;
+              inp.value = String(totalScore);
+            }
+            const badgeEl = container.querySelector(`[data-live-badge="${stuId}"]`);
+            if (badgeEl) badgeEl.innerHTML = computeLiveBadge(totalScore, false, maxScore, passPct);
+            updateScoreEntrySummary(container, students, maxScore, passPct);
+          }
+        });
+      }
+      rapidGrader.open({ exam: currentExam, students });
+    });
+
+    on('open-scan-sheet-btn', 'click', () => {
+      const clsObj = state.classes.find((c) => c.id === ex.classId);
+      const answerCfg = loadAnswerConfig(currentExam.id, maxScore);
+      try {
+        localStorage.setItem('mf_scan_handoff_v1', JSON.stringify({
+          exam: currentExam,
+          room_name: clsObj ? clsObj.room_name : '',
+          answer_cfg: answerCfg,
+          students: students.map((s) => ({
+            id: s.id,
+            seat_no: Number(s.seat_no),
+            student_code: s.student_code || '',
+            full_name: s.full_name || '',
+            nickname: s.nickname || ''
+          })),
+          saved_at: Date.now()
+        }));
+      } catch (_) { /* ignore quota */ }
+      window.open('scan.html', '_blank', 'noopener');
+    });
+
+    on('copy-qinfo-btn', 'click', async () => {
+      const latestRows = buildExamScoreRows(students, ex.attempts, currentExam, 'latest');
+      const initRows = buildExamScoreRows(students, ex.attempts, currentExam, 'initial');
+      const initMap = new Map(initRows.map((r) => [r.student_id, r]));
+      const merged = latestRows.map((r) => {
+        const absBtn = container.querySelector(`[data-abs-toggle="${r.student_id}"]`);
+        const inp = container.querySelector(`[data-score-input="${r.student_id}"]`);
+        const initRec = initMap.get(r.student_id);
+        const isAbsOnScreen = Boolean(absBtn && absBtn.classList.contains('active'));
+        const initWasAbs = Boolean(initRec && initRec.is_absent);
+        if (isAbsOnScreen && (!initWasAbs || r.attempt_no <= 1)) {
+          return { ...r, is_absent: true, has_score: false, score: null, status_label: 'ขาดสอบ' };
+        }
+        if (inp && inp.value.trim() !== '') {
+          const num = Number(inp.value.trim());
+          const editedFromInit = !initRec || !initRec.has_score || Number(initRec.score) !== num;
+          if (!isNaN(num) && num >= 0 && num <= maxScore && (editedFromInit || !r.has_score)) {
+            return { ...r, has_score: true, score: num, is_absent: false };
+          }
+        }
+        return r;
+      });
+      const tsv = formatQInfoTsv(merged, { includeMeta: false, absentValue: '' });
+      try {
+        await copyTextSafely(tsv);
+        const filledCount = merged.filter((r) => r.has_score).length;
+        showToast(`คัดลอกคะแนน ${filledCount}/${merged.length} คน (เรียงเลขที่ 1–${merged.length}) พร้อมวางลง Q-Info แล้ว`);
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'คัดลอกไม่สำเร็จ');
+      }
+    });
+
+    on('export-qinfo-csv-btn', 'click', () => {
+      const clsObj = state.classes.find((c) => c.id === ex.classId);
+      const initRows = buildExamScoreRows(students, ex.attempts, currentExam, 'initial');
+      const latRows = buildExamScoreRows(students, ex.attempts, currentExam, 'latest');
+      exportExamCsv(currentExam, clsObj ? clsObj.room_name : '', initRows, latRows);
+      showToast(`ดาวน์โหลด CSV คะแนน ${latRows.length} คนเรียบร้อยแล้ว`);
+    });
   }
 
   function computeLiveBadge(val, isAbs, maxScore, passPct) {
@@ -601,6 +698,8 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     on('new-exam-btn', 'click', openNewExamSheet);
     on('close-exam-sheet-btn', 'click', closeNewExamSheet);
     on('new-exam-sheet', 'click', (e) => { if (e.target === $('new-exam-sheet')) closeNewExamSheet(); });
+    on('close-rapid-grader-btn', 'click', () => { if (rapidGrader) rapidGrader.close(); });
+    on('rapid-grader-sheet', 'click', (e) => { if (e.target === $('rapid-grader-sheet') && rapidGrader) rapidGrader.close(); });
     on('new-exam-form', 'submit', handleCreateExamSubmit);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;

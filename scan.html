@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MathFlow — กระดาษคำตอบ A5 & สแกน OMR (ต้นแบบ)</title>
+  <meta name="theme-color" content="#0275B8" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=3.4" />
+  <link rel="stylesheet" href="css/scan.css?v=3.4" />
+</head>
+<body class="scan-body">
+  <header class="scan-topbar no-print">
+    <div class="scan-topbar-inner">
+      <div class="scan-brand">
+        <a href="index.html" class="btn btn-secondary btn-sm" aria-label="กลับไปหน้าหลัก MathFlow">← กลับ</a>
+        <div>
+          <h1 class="scan-title">กระดาษคำตอบ A5 & สแกน OMR</h1>
+          <p class="muted scan-sub">แยกโหลดเฉพาะหน้านี้ · ไม่ทำให้เว็บหลักช้า</p>
+        </div>
+      </div>
+      <div class="pill-tabs" role="tablist" aria-label="โหมดการทำงาน">
+        <button type="button" class="pill-btn active" data-scan-tab="print" role="tab" aria-selected="true">พิมพ์กระดาษ A5</button>
+        <button type="button" class="pill-btn" data-scan-tab="scan" role="tab" aria-selected="false">สแกนตรวจ (OMR)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="scan-main">
+    <!-- TAB 1: A5 SHEET GENERATOR (2-UP ON A4 LANDSCAPE, 100% SCALE) -->
+    <section id="panel-print" class="scan-panel">
+      <div class="card no-print">
+        <div class="card-header">
+          <h2 class="card-title">ตั้งค่ากระดาษคำตอบ A5 (2 ใบต่อ A4 แนวนอน)</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="import-json-btn" class="btn btn-secondary btn-sm">วาง JSON เฉลย</button>
+            <button type="button" id="copy-json-btn" class="btn btn-secondary btn-sm">คัดลอก JSON</button>
+            <button type="button" id="print-a5-btn" class="btn btn-primary btn-sm">พิมพ์ / บันทึก PDF (100% Scale)</button>
+          </div>
+        </div>
+        <div class="alert alert-warn" style="margin-bottom:12px; font-size:0.8125rem;">
+          <strong>สำคัญก่อนพิมพ์:</strong> ตั้งค่ากระดาษเป็น <strong>A4 แนวนอน (Landscape)</strong>, Scale = <strong>100% / Actual Size</strong> (ห้ามกด Fit to page) และขอบกระดาษ = <strong>None</strong> เพื่อให้มาร์กเกอร์ 4 มุมไม่เพี้ยน
+        </div>
+        <div class="scan-form-grid">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-title">ชื่อข้อสอบ</label>
+            <input id="cfg-title" type="text" class="form-input" value="สอบย่อยคณิตศาสตร์" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-room">ห้องเรียน</label>
+            <input id="cfg-room" type="text" class="form-input" value="ป.4/1" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-mc-count">จำนวนข้อกา (5–50)</label>
+            <input id="cfg-mc-count" type="number" min="5" max="50" value="20" class="form-input tabular" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-pts-q">คะแนน/ข้อ</label>
+            <input id="cfg-pts-q" type="number" step="0.25" min="0.25" max="20" value="1" class="form-input tabular" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-written-max">ข้อเขียนเต็ม (0 = ไม่มี)</label>
+            <input id="cfg-written-max" type="number" step="0.5" min="0" max="200" value="5" class="form-input tabular" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-print-mode">รูปแบบใบพิมพ์</label>
+            <select id="cfg-print-mode" class="form-select">
+              <option value="blank">ใบเปล่า 2 ใบ/แผ่น (ประหยัดที่สุด)</option>
+              <option value="roster">พิมพ์ชื่อนักเรียนเรียงเลขที่ (พร้อมรหัสเลขที่อัตโนมัติ)</option>
+            </select>
+          </div>
+        </div>
+        <p id="roster-info" class="muted" style="margin:10px 0 0; font-size:0.8125rem;"></p>
+      </div>
+
+      <div id="print-preview-wrap" class="print-preview-wrap"></div>
+    </section>
+
+    <!-- TAB 2: LAZY-LOADED OPENCV.JS OMR SCANNER -->
+    <section id="panel-scan" class="scan-panel hidden no-print">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">สแกนตรวจกระดาษคำตอบ A5</h2>
+            <p class="muted" style="margin:2px 0 0; font-size:0.8125rem;">รองรับทั้งกล้องหลังมือถือและอัปโหลดรูปถ่าย · โหลด OpenCV.js เฉพาะเมื่อกดปุ่ม</p>
+          </div>
+          <span id="cv-status-pill" class="cnt-pill st-abs">ยังไม่โหลด OpenCV</span>
+        </div>
+
+        <div class="alert alert-warn" style="margin-bottom:12px; font-size:0.8125rem;">
+          <strong>หมายเหตุต้นแบบ:</strong> OpenCV.js มีขนาดประมาณ <strong>~8 MB</strong> ระบบจะไม่แคชไว้ในหน้าหลักของ MathFlow เพื่อรักษาความเร็วในการเปิดแอปประจำวัน
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" id="load-cv-btn" class="btn btn-primary">โหลดระบบสแกน OpenCV (~8 MB)</button>
+          <button type="button" id="start-cam-btn" class="btn btn-secondary" disabled>เปิดกล้องหลัง</button>
+          <button type="button" id="stop-cam-btn" class="btn btn-secondary hidden">ปิดกล้อง</button>
+          <label class="btn btn-secondary" style="cursor:pointer;" id="upload-label">
+            เลือกรูปถ่ายใบคำตอบ
+            <input id="photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+          <button type="button" id="capture-btn" class="btn btn-primary hidden">ถ่ายและตรวจแผ่นนี้</button>
+        </div>
+
+        <div id="key-summary-bar" class="muted" style="font-size:0.8125rem; margin-bottom:10px;"></div>
+
+        <div class="scan-stage">
+          <div class="scan-video-wrap hidden" id="video-wrap">
+            <video id="cam-video" playsinline muted autoplay></video>
+            <div class="scan-guide-frame" aria-hidden="true"></div>
+          </div>
+          <div class="scan-canvas-grid">
+            <div>
+              <div class="muted" style="font-size:0.75rem; margin-bottom:4px;">ภาพต้นฉบับ / มาร์กเกอร์ที่จับได้</div>
+              <canvas id="src-canvas" class="scan-canvas"></canvas>
+            </div>
+            <div>
+              <div class="muted" style="font-size:0.75rem; margin-bottom:4px;">ภาพปรับตรง (Canonical Warp)</div>
+              <canvas id="warp-canvas" class="scan-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="scan-result-card" class="card hidden">
+        <div class="card-header">
+          <h2 class="card-title">ผลการอ่านแผ่นล่าสุด</h2>
+          <span id="scan-ambig-pill" class="cnt-pill st-done">อ่านชัดเจน</span>
+        </div>
+        <div class="scan-result-meta">
+          <div class="form-group" style="margin-bottom:0; flex:1; min-width:180px;">
+            <label class="form-label" for="res-student-select">นักเรียน (จับรหัสเลขที่อัตโนมัติถ้าพิมพ์รายชื่อ)</label>
+            <select id="res-student-select" class="form-select"></select>
+          </div>
+          <div class="form-group" style="margin-bottom:0; width:130px;">
+            <label class="form-label" for="res-written-input">คะแนนข้อเขียน</label>
+            <input id="res-written-input" type="number" inputmode="decimal" step="0.5" min="0" value="0" class="form-input tabular" />
+          </div>
+          <div style="text-align:right; min-width:110px;">
+            <div class="muted" style="font-size:0.75rem;">รวมคะแนน</div>
+            <div id="res-total-score" class="tabular" style="font-size:1.375rem; font-weight:700;">0</div>
+          </div>
+        </div>
+        <div id="scan-bubble-review" class="scan-bubble-review"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+          <button type="button" id="save-scan-row-btn" class="btn btn-primary" style="flex:1;">บันทึกผลแผ่นนี้เข้าตาราง</button>
+          <button type="button" id="clear-scan-btn" class="btn btn-secondary btn-sm">ล้างภาพ</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">ตารางผลสแกนที่บันทึกไว้ (<span id="batch-count" class="tabular">0</span> คน)</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="copy-batch-qinfo-btn" class="btn btn-secondary btn-sm">คัดลอกคะแนนลง Q-Info</button>
+            <button type="button" id="export-batch-csv-btn" class="btn btn-secondary btn-sm">ดาวน์โหลด CSV</button>
+            <button type="button" id="clear-batch-btn" class="btn btn-danger btn-sm">ล้างตาราง</button>
+          </div>
+        </div>
+        <div id="batch-table-wrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+  <script type="module" src="js/scan.js?v=3.4"></script>
+</body>
+</html>
