@@ -4,7 +4,7 @@
 import { CONFIG } from './config.js?v=3.3';
 import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=5.1';
 import { createDailyController } from './daily.js?v=3.3';
-import { createExamsController } from './exams.js?v=5.0';
+import { createExamsController } from './exams.js?v=5.2';
 import { createReportsController } from './reports.js?v=3.3';
 
 const state = {

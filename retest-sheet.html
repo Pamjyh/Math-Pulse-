@@ -604,6 +604,8 @@
         found[examId] = { id: examId, label: els.topic.value || examId, topic: '', max: 20, cap: 12, hasTpl: Boolean(loadTemplates(examId)) };
       }
       const list = Object.values(found);
+      const prevVal = els.exam.value || examId;
+      els.exam.innerHTML = '<option value="">— ฟอร์มว่างทั่วไป —</option>';
       list.forEach((item) => {
         const opt = document.createElement('option');
         opt.value = item.id;
@@ -613,7 +615,46 @@
         opt.dataset.cap = String(item.cap);
         els.exam.appendChild(opt);
       });
-      if (examId) els.exam.value = examId;
+      if (prevVal) els.exam.value = prevVal;
+    }
+
+    // Fetch latest exams & retest_templates live from Google Sheets when logged in
+    async function syncExamsFromSheets() {
+      const token = localStorage.getItem('mp_teacher_token') || '';
+      if (!token) return;
+      const API_URL = 'https://script.google.com/macros/s/AKfycbxkyv0vhiiGWCpPLOyoSOLeCvyMPIbSB1QCnRT_rd6UxGo5bG3mvG6sDDzpHZ5P3QWp/exec';
+      const post = async (action, payload) => {
+        const r = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, payload, token }),
+          redirect: 'follow'
+        });
+        return r.json();
+      };
+      try {
+        const boot = await post('get_bootstrap', {});
+        if (!boot || !boot.ok || !boot.active_term) return;
+        const res = await post('get_exams_and_queue', { term_id: boot.active_term.id, class_id: '' });
+        if (!res || !res.ok) return;
+        // Cache exams list so dropdown works instantly next time
+        try {
+          localStorage.setItem(
+            `mp_cache_v3_ex_${boot.active_term.id}_all`,
+            JSON.stringify({ ts: Date.now(), data: res })
+          );
+          if (res.configs && typeof res.configs === 'object') {
+            Object.entries(res.configs).forEach(([eid, cfg]) => {
+              if (eid && cfg && typeof cfg === 'object') {
+                localStorage.setItem('mf_answer_cfg_v1_' + eid, JSON.stringify(cfg));
+              }
+            });
+          }
+        } catch (_) { /* ignore quota */ }
+        _tplCache.clear();
+        populateExamDropdown();
+        render();
+      } catch (_) { /* stay offline gracefully */ }
     }
 
     if (params.get('topic')) els.topic.value = params.get('topic');
@@ -1002,6 +1043,7 @@
     });
     populateExamDropdown();
     render();
+    syncExamsFromSheets();
   </script>
 </body>
 </html>

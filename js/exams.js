@@ -625,6 +625,10 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           escapeHtml,
           showToast,
           onApplyScore: (stuId, totalScore) => {
+            const activeExamId = ex.currentExamId;
+            const activeExamObj = ex.exams.find((item) => item.id === activeExamId) || currentExam;
+            const activeMax = Number(activeExamObj ? activeExamObj.max_score : maxScore);
+            const activePass = Number(activeExamObj ? (activeExamObj.pass_percent || 50) : passPct);
             const absBtn = container.querySelector(`[data-abs-toggle="${stuId}"]`);
             if (absBtn && absBtn.classList.contains('active')) {
               absBtn.classList.remove('active');
@@ -636,8 +640,23 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
               inp.value = String(totalScore);
             }
             const badgeEl = container.querySelector(`[data-live-badge="${stuId}"]`);
-            if (badgeEl) badgeEl.innerHTML = computeLiveBadge(totalScore, false, maxScore, passPct);
-            updateScoreEntrySummary(container, students, maxScore, passPct);
+            if (badgeEl) badgeEl.innerHTML = computeLiveBadge(totalScore, false, activeMax, activePass);
+            updateScoreEntrySummary(container, students, activeMax, activePass);
+            // Persist immediately to Google Sheets so scores follow across every device
+            if (activeExamId) {
+              apiCall('save_exam_attempts', {
+                exam_id: activeExamId,
+                mode: 'initial',
+                attempts: [{ student_id: stuId, score: totalScore, is_absent: false }]
+              }).then((r) => {
+                if (r && r.ok) {
+                  clearCacheByPrefix('rep_');
+                  clearCacheByPrefix('ex_');
+                }
+              }).catch(() => {
+                showToast('ซิงก์คะแนนไป Google Sheets ไม่สำเร็จ กรุณากด "บันทึกคะแนนสอบ" อีกครั้ง');
+              });
+            }
           }
         });
       }
