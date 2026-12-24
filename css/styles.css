@@ -955,7 +955,7 @@ a {
   min-width: 170px;
   min-height: 40px;
   padding: 6px 10px;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .summary-strip {
@@ -1508,7 +1508,7 @@ a {
 
 .sticky-save-bar {
   position: sticky;
-  bottom: calc(var(--nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 10px);
+  bottom: calc(var(--nav-mobile-h) + env(safe-area-inset-bottom, 0px) + 10px);
   z-index: 20;
   display: flex;
   align-items: center;
