@@ -874,20 +874,18 @@
 
       const signCols = opts.showParent
         ? `
-          <th style="width:40%;">ตรวจให้ผ่าน (สำหรับครู)</th>
+          <th style="width:40%;">หมายเหตุสำหรับครู</th>
           <th style="width:30%;">ครูผู้ตรวจ / ผลที่ได้</th>
           <th style="width:30%;">ผู้ปกครองเซ็นรับทราบ</th>`
         : `
-          <th style="width:58%;">ตรวจให้ผ่าน (สำหรับครู)</th>
+          <th style="width:58%;">หมายเหตุสำหรับครู</th>
           <th style="width:42%;">ครูผู้ตรวจ / ผลที่ได้</th>`;
 
       const signBody = opts.showParent
         ? `
           <td>
-            <div style="display:flex; flex-wrap:wrap; gap:8px;">
-              <span class="cause-item"><span class="cb"></span> เล่าวิธีทำให้ครูฟังได้ (ข้อ <span class="blank" style="min-width:28px;"></span>)</span>
-            </div>
-            <div style="font-size:0.9em; color:#64748B; margin-top:2px;">ถ้าไม่มีรอยทดเลข ต้องมาทบทวนกับครูทุกข้อ</div>
+            <div style="font-size:0.9em; color:#475569;">ถ้าไม่มีรอยทดเลข ต้องมาทบทวนกับครูทุกข้อ</div>
+            <div style="margin-top:6px; border-bottom:1px dotted #94A3B8; height:12px;"></div>
           </td>
           <td style="text-align:center;">
             <div style="display:inline-flex; gap:10px;">
@@ -902,11 +900,8 @@
           </td>`
         : `
           <td>
-            <div style="display:flex; flex-wrap:wrap; gap:12px;">
-              <span class="cause-item"><span class="cb"></span> เล่าวิธีทำให้ครูฟังได้ (ข้อ <span class="blank" style="min-width:34px;"></span>)</span>
-              <span class="cause-item"><span class="cb"></span> เข้าใจแล้ว ไม่ลอกเพื่อน</span>
-            </div>
-            <div style="font-size:0.9em; color:#64748B; margin-top:2px;">ถ้าไม่มีรอยทดเลข ต้องมาทบทวนกับครูทุกข้อ</div>
+            <div style="font-size:0.9em; color:#475569;">ถ้าไม่มีรอยทดเลข ต้องมาทบทวนกับครูทุกข้อ</div>
+            <div style="margin-top:6px; border-bottom:1px dotted #94A3B8; height:12px;"></div>
           </td>
           <td style="text-align:center;">
             <div style="display:inline-flex; gap:12px;">
@@ -921,7 +916,7 @@
           <div class="sheet-head">
             <div class="head-left">
               <div class="head-title">ใบแก้ข้อสอบ${topicText}</div>
-              <div class="head-sub">โรงเรียนบ้านท่าชะอม | แก้ผ่านได้สูงสุด ${esc(opts.cap)}/${esc(opts.max)} และต้องเล่าวิธีคิดให้ครูฟังได้</div>
+              <div class="head-sub">โรงเรียนบ้านท่าชะอม | แก้ผ่านได้สูงสุด ${esc(opts.cap)}/${esc(opts.max)}</div>
             </div>
             <div class="head-right">
               ${scoreBadge}
@@ -945,7 +940,7 @@
             <thead>
               <tr>
                 <th class="col-no">ข้อ</th>
-                <th class="col-why">ทำผิดเพราะอะไร (ขีด ✓)</th>
+                <th class="col-why">ข้อเดิมผิดเพราะอะไร (ขีด ✓)</th>
                 <th class="col-work">วิธีทำที่ถูก (ห้ามเขียนแค่ ก. ข.)</th>
               </tr>
             </thead>
