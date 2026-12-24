@@ -4,7 +4,8 @@
 // ============================================================================
 import { apiCall, clearCacheByPrefix } from './api.js?v=5.1';
 import { downloadCsv } from './csv-utils.js?v=2.4';
-import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=4.5';
+import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=5.11';
+import { escapeHtml, showToast } from './dom-utils.js?v=5.9';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -25,22 +26,6 @@ const WARP_H = BOX_H * WARP_SCALE; // 900
 const MARKER_SIZE = 8; // 8mm x 8mm black square fiducial centered on corners
 
 const $ = (id) => document.getElementById(id);
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-let toastTimer = null;
-function showToast(msg) {
-  const el = $('toast');
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
-}
 
 /**
  * Shared exact geometry for BOTH printed A5 SVG and OpenCV warped measurement.
@@ -874,6 +859,9 @@ function bindEvents() {
   });
 
   window.addEventListener('beforeunload', stopCamera);
+  window.addEventListener('mf:sync-error', (e) => {
+    showToast(`ซิงก์ร่องรอยไม่สำเร็จ: ${(e && e.detail) || 'กรุณาตรวจสอบอินเทอร์เน็ต'}`);
+  });
 }
 
 // Init

@@ -1,11 +1,13 @@
 // ============================================================================
-// MathFlow ป.4-6 — v3.3 Teacher Controller (Collapsible Rail + Mobile Shell)
+// MathFlow ป.4-6 — v5.9 Teacher Controller (Collapsible Rail + Mobile Shell)
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=5.1';
-import { createDailyController } from './daily.js?v=3.3';
-import { createExamsController } from './exams.js?v=5.8';
-import { createReportsController } from './reports.js?v=3.3';
+import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache, clearCacheByPrefix } from './api.js?v=5.1';
+import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as getActiveClassesUtil, getClassStudents as getClassStudentsUtil } from './dom-utils.js?v=5.9';
+import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
+import { createDailyController } from './daily.js?v=5.9';
+import { createExamsController } from './exams.js?v=5.11';
+import { createReportsController } from './reports.js?v=5.9';
 
 const state = {
   activeTerm: null,
@@ -19,42 +21,9 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 function localTodayIso() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-async function copyTextSafe(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(ta);
-  if (!ok) throw new Error('copy failed');
-}
-
-let toastTimer = null;
-function showToast(msg) {
-  const el = $('toast');
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
 function showGlobalError(msg) {
@@ -97,8 +66,10 @@ function confirmAction(title, message) {
   });
 }
 
+const getActiveClasses = () => getActiveClassesUtil(state.classes);
+const getClassStudents = (classId) => getClassStudentsUtil(state.students, classId);
 const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-const sharedCtx = { state, $, on, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError, confirmAction };
+const sharedCtx = { state, $, on, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError, confirmAction, getActiveClasses, getClassStudents };
 const dailyCtrl = createDailyController(sharedCtx);
 const examsCtrl = createExamsController(sharedCtx);
 const reportsCtrl = createReportsController(sharedCtx);
@@ -111,6 +82,16 @@ function setWeekBadges(text) {
 }
 
 const RAIL_STORAGE_KEY = 'mp_rail_collapsed';
+const LAST_TAB_KEY = 'mf_last_tab_v1';
+const VALID_TABS = new Set(['daily', 'exams', 'reports', 'settings']);
+function readSavedTab() {
+  try {
+    const t = localStorage.getItem(LAST_TAB_KEY);
+    return (t && VALID_TABS.has(t)) ? t : 'daily';
+  } catch (_) {
+    return 'daily';
+  }
+}
 function applyRailCollapsed(collapsed) {
   const shell = $('app-shell');
   if (!shell) return;
@@ -164,7 +145,7 @@ function applyBootstrap(res, isInitialLoad = false) {
   if (isInitialLoad) {
     if (!state.activeTerm || state.students.length === 0) switchTab('settings', true);
     else {
-      switchTab(state.activeTab || 'daily', true);
+      switchTab(readSavedTab(), true);
       examsCtrl.prefetchBadgeCount();
       prefetchWorkspaceInBackground();
     }
@@ -238,14 +219,17 @@ async function handleLoginSubmit(e) {
 }
 
 async function handleManualSync() {
-  const btns = [$('sync-btn'), $('rail-sync-btn')].filter(Boolean);
+  const btns = [$('sync-btn'), $('rail-sync-btn'), $('expand-sync-btn')].filter(Boolean);
   if (btns.some((b) => b.disabled)) return;
   if (state.activeTab === 'daily' && !(await dailyCtrl.flushPendingSave())) return;
   btns.forEach((b) => { b.disabled = true; b.classList.add('spinning'); });
   try {
+    const qRes = await flushSyncQueue(apiCall);
     clearAppCache();
     const ok = await loadBootstrap(true);
-    if (ok) showToast('ซิงก์ข้อมูลล่าสุดแล้ว');
+    if (ok) {
+      showToast(qRes.sent > 0 ? `ซิงก์ล่าสุดแล้ว (ส่งคิวค้าง ${qRes.sent} รายการ)` : 'ซิงก์ข้อมูลล่าสุดแล้ว');
+    }
   } catch (err) {
     showToast(err && err.message ? err.message : 'ซิงก์ไม่สำเร็จ');
   } finally {
@@ -552,6 +536,7 @@ async function switchTab(tabName, skipFlush = false) {
     if (!(await dailyCtrl.flushPendingSave())) return;
   }
   state.activeTab = tabName;
+  try { if (VALID_TABS.has(tabName)) localStorage.setItem(LAST_TAB_KEY, tabName); } catch (_) { /* ignore */ }
   document.querySelectorAll('.tab-panel').forEach((sec) => sec.classList.add('hidden'));
   document.querySelectorAll('[data-tab]').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
   const target = $(`tab-${tabName}`);
@@ -572,6 +557,7 @@ function init() {
     on('login-form', 'submit', handleLoginSubmit);
     on('sync-btn', 'click', handleManualSync);
     on('rail-sync-btn', 'click', handleManualSync);
+    on('expand-sync-btn', 'click', handleManualSync);
     on('logout-btn', 'click', handleLogout);
     on('rail-logout-btn', 'click', handleLogout);
     on('rail-collapse-btn', 'click', () => applyRailCollapsed(true));
@@ -604,6 +590,31 @@ function init() {
       showLoginView();
       showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
     });
+    const updateQueuePill = (count) => {
+      const pill = $('sync-queue-pill');
+      if (!pill) return;
+      pill.textContent = `รอซิงก์ ${count}`;
+      pill.classList.toggle('hidden', count <= 0);
+    };
+    updateQueuePill(getPendingSyncCount());
+    window.addEventListener('mf:queue-changed', (e) => {
+      updateQueuePill((e && e.detail && typeof e.detail.count === 'number') ? e.detail.count : getPendingSyncCount());
+    });
+    const tryDrainQueue = () => {
+      if (!getToken() || getPendingSyncCount() === 0) return;
+      flushSyncQueue(apiCall).then((r) => {
+        if (r && r.sent > 0) {
+          clearCacheByPrefix('ex_');
+          clearCacheByPrefix('rep_');
+          showToast(`ซิงก์รายการที่ค้างไว้ ${r.sent} รายการสำเร็จแล้ว`);
+        }
+      }).catch(() => {});
+    };
+    window.addEventListener('online', tryDrainQueue);
+    window.addEventListener('mf:sync-error', (e) => {
+      showToast(`ซิงก์ข้อมูลไม่สำเร็จ: ${(e && e.detail) || 'กรุณาตรวจสอบอินเทอร์เน็ต'}`);
+    });
+    if (getToken()) tryDrainQueue();
 
     // Smart cross-device auto-sync (visibilitychange, focus, and 30s active-tab poll)
     let lastAutoSyncAt = 0;

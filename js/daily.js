@@ -1,5 +1,5 @@
 // ============================================================================
-// MathFlow ป.4-6 — v3.3 Daily Participation Check (Stamp Palette + Auto-Save)
+// MathFlow ป.4-6 — v5.9 Daily Participation Check (Stamp Palette + Auto-Save)
 // ============================================================================
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import {
@@ -21,7 +21,7 @@ const TAG_META = {
   improved:         'ดีขึ้น'
 };
 
-export function createDailyController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction }) {
+export function createDailyController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction, getActiveClasses, getClassStudents }) {
   const daily = {
     classId: '',
     assignments: [],
@@ -40,15 +40,6 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     inFlightPromise: null,
     loadSeq: 0
   };
-
-  function getActiveClasses() {
-    const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
-    return active.length > 0 ? active : state.classes;
-  }
-
-  function getClassStudents(classId) {
-    return state.students.filter((s) => s.class_id === classId).sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
-  }
 
   function ensureClassSelected() {
     const list = getActiveClasses();

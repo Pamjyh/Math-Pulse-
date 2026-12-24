@@ -12,7 +12,7 @@ import {
   formatThaiShortTime,
   computeItemAnalysis,
   exportTrailCsv
-} from './grading-trail.js?v=4.5';
+} from './grading-trail.js?v=5.11';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const KEY_PREFIX = 'mf_answer_cfg_v1_';
@@ -111,7 +111,7 @@ export function normalizeAnswerConfig(cfg) {
   return norm;
 }
 
-export function createRapidGraderController({ $, escapeHtml, showToast, onApplyScore }) {
+export function createRapidGraderController({ $, escapeHtml, showToast, confirmAction, onApplyScore }) {
   const rg = {
     exam: null,
     students: [],
@@ -629,8 +629,10 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     });
 
     const clearTrailBtn = $('rg-clear-trail-btn');
-    if (clearTrailBtn) clearTrailBtn.addEventListener('click', () => {
-      if (!window.confirm('ต้องการล้างร่องรอยการตรวจรายข้อทั้งหมดของข้อสอบชุดนี้ใช่หรือไม่? (คะแนนรวมที่บันทึกไว้ใน Google Sheets จะยังอยู่)')) return;
+    if (clearTrailBtn) clearTrailBtn.addEventListener('click', async () => {
+      const msg = 'ต้องการล้างร่องรอยการตรวจรายข้อทั้งหมดของข้อสอบชุดนี้ใช่หรือไม่? (คะแนนรวมที่บันทึกไว้ใน Google Sheets จะยังอยู่)';
+      const ok = confirmAction ? await confirmAction('ล้างร่องรอยการตรวจ?', msg) : window.confirm(msg);
+      if (!ok) return;
       clearExamTrail(rg.exam.id);
       loadCurrentStudentState();
       showToast('ล้างร่องรอยการตรวจแล้ว');

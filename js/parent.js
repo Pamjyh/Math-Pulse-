@@ -3,20 +3,15 @@
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
 import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=5.1';
-import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.3';
+import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=5.9';
 import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.3';
+import { escapeHtml } from './dom-utils.js?v=5.9';
 
 const STORAGE_KEY = 'mp_parent_code_v2';
 const $ = (id) => document.getElementById(id);
 const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
 const pState = { studentCode: '', currentReport: null, loadSeq: 0 };
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function showError(msg) {
   const isReportOpen = !$('parent-report-view').classList.contains('hidden');

@@ -1,7 +1,8 @@
 // ============================================================================
-// MathFlow ป.4-6 — v3.3 Constructive Participation PNG Cards (Single + Group)
+// MathFlow ป.4-6 — v5.9 Constructive Participation PNG Cards (Single + Group)
 // ============================================================================
 import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_STAR, ICON_ALERT } from './icons.js?v=3.3';
+import { escapeHtml as esc } from './dom-utils.js?v=5.9';
 
 let html2canvasPromise = null;
 function ensureHtml2Canvas() {
@@ -23,12 +24,6 @@ export function safeFileSlug(str) {
     .replace(/[\\/:*?"<>|()\s]+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_|_$/g, '') || 'export';
-}
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export function formatThaiShortDate(iso) {

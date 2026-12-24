@@ -580,7 +580,11 @@
     <div id="page" class="a4-page"></div>
   </main>
 
-  <script>
+  <script type="module">
+    import { apiCall, getToken } from './js/api.js?v=5.1';
+    import { mergeRemoteTrail } from './js/grading-trail.js?v=5.11';
+    import { escapeHtml as esc } from './js/dom-utils.js?v=5.9';
+
     const els = {
       exam: document.getElementById('opt-exam'),
       wrong: document.getElementById('opt-wrong'),
@@ -697,22 +701,11 @@
 
     // Fetch latest exams & retest_templates live from Google Sheets when logged in
     async function syncExamsFromSheets() {
-      const token = localStorage.getItem('mp_teacher_token') || '';
-      if (!token) return;
-      const API_URL = 'https://script.google.com/macros/s/AKfycbxkyv0vhiiGWCpPLOyoSOLeCvyMPIbSB1QCnRT_rd6UxGo5bG3mvG6sDDzpHZ5P3QWp/exec';
-      const post = async (action, payload) => {
-        const r = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, payload, token }),
-          redirect: 'follow'
-        });
-        return r.json();
-      };
+      if (!getToken()) return;
       try {
-        const boot = await post('get_bootstrap', {});
+        const boot = await apiCall('get_bootstrap', {});
         if (!boot || !boot.ok || !boot.active_term) return;
-        const res = await post('get_exams_and_queue', { term_id: boot.active_term.id, class_id: '' });
+        const res = await apiCall('get_exams_and_queue', { term_id: boot.active_term.id, class_id: '' });
         if (!res || !res.ok) return;
         // Cache exams list so dropdown works instantly next time
         try {
@@ -729,18 +722,9 @@
           }
           if (res.trails && typeof res.trails === 'object') {
             Object.entries(res.trails).forEach(([eid, remoteMap]) => {
-              if (!eid || !remoteMap || typeof remoteMap !== 'object') return;
-              const tKey = 'mf_grading_trail_v1_' + eid;
-              let local = {};
-              try { local = JSON.parse(localStorage.getItem(tKey) || '{}') || {}; } catch (_) { local = {}; }
-              let changed = false;
-              Object.entries(remoteMap).forEach(([sid, entry]) => {
-                if (!sid || !entry || !Array.isArray(entry.r)) return;
-                const lTs = local[sid] && local[sid].t ? String(local[sid].t) : '';
-                const rTs = entry.t ? String(entry.t) : '';
-                if (!local[sid] || (rTs && rTs > lTs)) { local[sid] = entry; changed = true; }
-              });
-              if (changed) localStorage.setItem(tKey, JSON.stringify(local));
+              if (eid && remoteMap && typeof remoteMap === 'object') {
+                mergeRemoteTrail(eid, remoteMap);
+              }
             });
           }
         } catch (_) { /* ignore quota */ }
@@ -874,12 +858,6 @@
         text,
         answer: answerVal !== null ? `${answerVal}${tpl.unit ? ' ' + tpl.unit : ''}` : ''
       };
-    }
-
-    function esc(str) {
-      return String(str).replace(/[&<>"']/g, (c) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[c]));
     }
 
     function calcRowHeightMm(mode, rowCount) {

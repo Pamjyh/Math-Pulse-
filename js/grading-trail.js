@@ -4,6 +4,7 @@
 // ============================================================================
 import { apiCall } from './api.js?v=5.1';
 import { downloadCsv } from './csv-utils.js?v=2.4';
+import { enqueueSyncItem } from './sync-queue.js?v=5.11';
 
 const TRAIL_PREFIX = 'mf_grading_trail_v1_';
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
@@ -53,7 +54,19 @@ export function saveStudentTrail(examId, studentId, { responses = [], writtenSco
   };
   const ok = saveExamTrail(examId, trail);
   if (syncRemote && typeof apiCall === 'function') {
-    apiCall('save_student_trail', { exam_id: examId, student_id: studentId, entry: trail[studentId] }).catch(() => {});
+    const payload = { exam_id: examId, student_id: studentId, entry: trail[studentId] };
+    const dKey = `trail:${examId}:${studentId}`;
+    apiCall('save_student_trail', payload)
+      .then((r) => {
+        if (!r || !r.ok) {
+          if (!r || r.code !== 'UNAUTHORIZED') enqueueSyncItem('save_student_trail', payload, dKey);
+          window.dispatchEvent(new CustomEvent('mf:sync-error', { detail: (r && r.error) || 'บันทึกร่องรอยไม่สำเร็จ (เก็บในคิวรอส่งแล้ว)' }));
+        }
+      })
+      .catch(() => {
+        enqueueSyncItem('save_student_trail', payload, dKey);
+        window.dispatchEvent(new CustomEvent('mf:sync-error', { detail: 'ออฟไลน์ — เก็บร่องรอยไว้ในคิวรอซิงก์อัตโนมัติแล้ว' }));
+      });
   }
   return { ok, trail, entry: trail[studentId] };
 }
@@ -106,7 +119,19 @@ export function deleteStudentTrail(examId, studentId, { syncRemote = true } = {}
   const trail = loadExamTrail(examId);
   const ok = (studentId in trail) ? (delete trail[studentId], saveExamTrail(examId, trail)) : true;
   if (syncRemote && typeof apiCall === 'function') {
-    apiCall('delete_student_trail', { exam_id: examId, student_id: studentId }).catch(() => {});
+    const payload = { exam_id: examId, student_id: studentId };
+    const dKey = `trail_del:${examId}:${studentId}`;
+    apiCall('delete_student_trail', payload)
+      .then((r) => {
+        if (!r || !r.ok) {
+          if (!r || r.code !== 'UNAUTHORIZED') enqueueSyncItem('delete_student_trail', payload, dKey);
+          window.dispatchEvent(new CustomEvent('mf:sync-error', { detail: (r && r.error) || 'ลบร่องรอยไม่สำเร็จ (เก็บในคิวรอส่งแล้ว)' }));
+        }
+      })
+      .catch(() => {
+        enqueueSyncItem('delete_student_trail', payload, dKey);
+        window.dispatchEvent(new CustomEvent('mf:sync-error', { detail: 'ออฟไลน์ — เก็บคำสั่งลบร่องรอยไว้ในคิวรอซิงก์แล้ว' }));
+      });
   }
   return ok;
 }

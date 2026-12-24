@@ -2,6 +2,7 @@
 // MathFlow ป.4-6 — Q-Info Score Export & TSV Clipboard Helper
 // ============================================================================
 import { downloadCsv } from './csv-utils.js?v=2.4';
+import { copyText } from './dom-utils.js?v=5.9';
 
 /**
  * Resolve latest score record per student for a given exam.
@@ -80,23 +81,7 @@ export function summarizeMissingSeats(rows) {
   return { blank, absent };
 }
 
-export async function copyTextSafely(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.left = '-9999px';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(ta);
-  if (!ok) throw new Error('เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ');
-  return true;
-}
+export const copyTextSafely = copyText;
 
 export function exportExamCsv(exam, classRoomName, initialRows, latestRows) {
   const latestMap = new Map(latestRows.map((r) => [r.student_id, r]));

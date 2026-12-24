@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=3.6" />
+  <link rel="stylesheet" href="css/styles.css?v=3.9" />
 </head>
 <body>
   <section id="login-view" class="login-shell no-print">
@@ -62,6 +62,7 @@
 
       <div class="rail-week-box">
         <span class="rail-week-label tabular" id="rail-week-badge">กำลังโหลด…</span>
+        <span id="sync-queue-pill" class="sync-queue-pill hidden tabular" title="รายการที่รอซิงก์ขึ้น Google Sheets">รอซิงก์ 0</span>
         <button id="rail-sync-btn" type="button" class="btn btn-ghost btn-sm btn-icon" style="color:var(--color-primary); min-height:32px; width:32px;" aria-label="ซิงก์ข้อมูลล่าสุด" title="ซิงก์ข้อมูลล่าสุด">
           <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
         </button>
@@ -120,9 +121,15 @@
         </div>
         <div class="pill-tabs">
           <button type="button" class="pill-btn active" data-tab="daily">เช็กงาน</button>
-          <button type="button" class="pill-btn" data-tab="exams">สอบ/แก้</button>
+          <button type="button" class="pill-btn" data-tab="exams">
+            <span>สอบ/แก้</span>
+            <span id="expand-retake-badge" class="nav-badge hidden tabular" style="position:static; margin-left:4px;">0</span>
+          </button>
           <button type="button" class="pill-btn" data-tab="reports">รายงาน</button>
           <button type="button" class="pill-btn" data-tab="settings">ตั้งค่า</button>
+          <button id="expand-sync-btn" type="button" class="btn btn-secondary btn-sm btn-icon" style="margin-left:4px; min-height:32px; width:32px;" aria-label="ซิงก์ข้อมูลล่าสุด" title="ซิงก์ข้อมูลล่าสุด">
+            <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
         </div>
       </div>
 
@@ -177,7 +184,7 @@
                 <p class="page-sub">กด Enter เพื่อเลื่อนกรอกคะแนนคนถัดไปได้ต่อเนื่อง</p>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <a href="retest-sheet.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                <a id="exams-header-retest-btn" href="retest-sheet.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
                   <svg class="ic ic-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                   <span>พิมพ์ใบแก้ข้อสอบ</span>
                 </a>
@@ -255,28 +262,31 @@
               <div id="pilot-class-grid" class="pilot-grid"></div>
             </div>
 
-            <div class="card">
-              <div class="card-header">
-                <h2 class="card-title">นำเข้ารายชื่อนักเรียนทั้งห้อง</h2>
+            <details class="card card-details">
+              <summary class="card-details-summary">
+                <h2 class="card-title" style="margin:0;">นำเข้ารายชื่อนักเรียนทั้งห้อง (ใช้ช่วงต้นเทอม)</h2>
+                <span class="muted" style="font-size:0.8125rem;">แตะเพื่อขยาย</span>
+              </summary>
+              <div style="margin-top:12px;">
+                <p class="muted" style="margin-top:0;">
+                  วางข้อมูลจาก Excel หรือ Google Sheets (1 บรรทัดต่อ 1 คน):<br />
+                  <code>เลขประจำตัว[Tab หรือ ,]เลขที่[Tab หรือ ,]ชื่อ-นามสกุล[Tab หรือ ,]ชื่อเล่น</code>
+                </p>
+                <div class="form-group">
+                  <label class="form-label" for="import-class-select">เลือกห้องที่จะนำเข้า</label>
+                  <select id="import-class-select" name="import_class" class="form-select"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="import-textarea">วางรายชื่อนักเรียนที่นี่</label>
+                  <textarea id="import-textarea" name="import_text" class="form-textarea" placeholder="0401&#9;1&#9;ด.ช.ต้นกล้า ใจดี&#9;ต้นกล้า…" spellcheck="false"></textarea>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                  <button id="preview-import-btn" type="button" class="btn btn-secondary">ตรวจสอบข้อมูลก่อนนำเข้า</button>
+                  <button id="confirm-import-btn" type="button" class="btn btn-primary hidden">ยืนยันนำเข้าสู่ฐานข้อมูล</button>
+                </div>
+                <div id="import-preview-area" class="hidden"></div>
               </div>
-              <p class="muted" style="margin-top:0;">
-                วางข้อมูลจาก Excel หรือ Google Sheets (1 บรรทัดต่อ 1 คน):<br />
-                <code>เลขประจำตัว[Tab หรือ ,]เลขที่[Tab หรือ ,]ชื่อ-นามสกุล[Tab หรือ ,]ชื่อเล่น</code>
-              </p>
-              <div class="form-group">
-                <label class="form-label" for="import-class-select">เลือกห้องที่จะนำเข้า</label>
-                <select id="import-class-select" name="import_class" class="form-select"></select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="import-textarea">วางรายชื่อนักเรียนที่นี่</label>
-                <textarea id="import-textarea" name="import_text" class="form-textarea" placeholder="0401&#9;1&#9;ด.ช.ต้นกล้า ใจดี&#9;ต้นกล้า…" spellcheck="false"></textarea>
-              </div>
-              <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-                <button id="preview-import-btn" type="button" class="btn btn-secondary">ตรวจสอบข้อมูลก่อนนำเข้า</button>
-                <button id="confirm-import-btn" type="button" class="btn btn-primary hidden">ยืนยันนำเข้าสู่ฐานข้อมูล</button>
-              </div>
-              <div id="import-preview-area" class="hidden"></div>
-            </div>
+            </details>
 
             <div class="card">
               <div class="card-header">
@@ -440,7 +450,35 @@
     </div>
   </div>
 
+  <div id="qinfo-copy-sheet" class="sheet-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="qinfo-sheet-title">
+    <div class="sheet-box">
+      <div class="card-header">
+        <div>
+          <h3 id="qinfo-sheet-title">คัดลอกคะแนนลง Q-Info</h3>
+          <p id="qinfo-sheet-sub" class="muted" style="margin:2px 0 0; font-size:0.8125rem;"></p>
+        </div>
+        <button id="close-qinfo-sheet-btn" type="button" class="btn btn-secondary btn-sm">ปิด</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">ปรับเป็นคะแนนเต็มเท่าไร</label>
+        <div id="qinfo-presets" class="pill-tabs" style="margin-bottom:8px;"></div>
+        <input id="qinfo-target-max" type="number" inputmode="decimal" step="0.5" min="1" class="form-input tabular" placeholder="ระบุคะแนนเต็ม…" />
+      </div>
+      <div id="qinfo-round-wrap" class="form-group hidden">
+        <label class="form-label" for="qinfo-round-mode">วิธีปัดเศษคะแนน</label>
+        <select id="qinfo-round-mode" class="form-select">
+          <option value="round">ปัดจำนวนเต็ม (มาตรฐาน)</option>
+          <option value="ceil">ปัดขึ้นทั้งหมด</option>
+          <option value="half">ปัดทีละ 0.5 คะแนน</option>
+          <option value="exact">ทศนิยมไม่เกิน 2 ตำแหน่ง</option>
+        </select>
+      </div>
+      <div id="qinfo-preview-box" class="qinfo-preview-box"></div>
+      <button id="qinfo-confirm-copy-btn" type="button" class="btn btn-primary btn-block">คัดลอกคอลัมน์คะแนนสำหรับ Q-Info</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/teacher.js?v=5.8"></script>
+  <script type="module" src="js/teacher.js?v=5.11"></script>
 </body>
 </html>

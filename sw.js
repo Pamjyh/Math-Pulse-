@@ -1,7 +1,7 @@
 // ============================================================================
-// MathFlow ป.4-6 — v5.8.1 Service Worker (Network-first HTML + SWR App Shell)
+// MathFlow ป.4-6 — v5.11 Service Worker (Network-first HTML + SWR App Shell)
 // ============================================================================
-const SW_CACHE = 'mathflow-shell-v5.8.1';
+const SW_CACHE = 'mathflow-shell-v5.11';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -9,23 +9,25 @@ const PRECACHE_URLS = [
   './classroom.html',
   './scan.html',
   './retest-sheet.html',
-  './css/styles.css?v=3.6',
+  './css/styles.css?v=3.9',
   './css/scan.css?v=3.7',
   './js/config.js?v=3.3',
   './js/api.js?v=5.1',
+  './js/dom-utils.js?v=5.9',
+  './js/sync-queue.js?v=5.11',
   './js/icons.js?v=3.3',
   './js/csv-utils.js?v=2.4',
-  './js/qinfo-export.js?v=4.7',
-  './js/grading-trail.js?v=4.5',
-  './js/rapid-grader.js?v=5.0',
-  './js/card-export.js?v=3.3',
-  './js/daily.js?v=3.3',
-  './js/exams.js?v=5.8',
-  './js/scan.js?v=5.4',
-  './js/reports.js?v=3.3',
-  './js/teacher.js?v=5.8',
-  './js/parent.js?v=3.3',
-  './js/classroom.js?v=3.3',
+  './js/qinfo-export.js?v=5.9',
+  './js/grading-trail.js?v=5.11',
+  './js/rapid-grader.js?v=5.9',
+  './js/card-export.js?v=5.9',
+  './js/daily.js?v=5.9',
+  './js/exams.js?v=5.11',
+  './js/scan.js?v=5.9',
+  './js/reports.js?v=5.9',
+  './js/teacher.js?v=5.11',
+  './js/parent.js?v=5.9',
+  './js/classroom.js?v=5.9',
   './icon.svg',
   './apple-touch-icon.png',
   './manifest.json',

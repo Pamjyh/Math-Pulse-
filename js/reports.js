@@ -1,5 +1,5 @@
 // ============================================================================
-// MathFlow ป.4-6 — v3.3 1-Week / 1-Month / Term Work-Habit Analytics
+// MathFlow ป.4-6 — v5.9 1-Week / 1-Month / Term Work-Habit Analytics
 // เน้นความสม่ำเสมอในการทำงานและคัดกรองกลุ่มไม่ค่อยทำ/ไม่ได้ทำโดยไม่เพิ่มภาระตรวจย้อนหลัง
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
@@ -7,7 +7,7 @@ import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix
 import {
   renderWeeklyCardHtml, renderClassSummaryCardHtml, renderHabitBarHtml,
   getHabitTierMeta, formatThaiShortDate, exportElementToPng, safeFileSlug
-} from './card-export.js?v=3.3';
+} from './card-export.js?v=5.9';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 import {
   ICON_SEARCH, ICON_SHARE, ICON_COPY, ICON_IMG, ICON_DOWNLOAD,
@@ -38,7 +38,7 @@ function formatThaiMonth(ym) {
   return `${THAI_MONTHS[m] || m} ${y + 543}`;
 }
 
-export function createReportsController({ state, $, on, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError }) {
+export function createReportsController({ state, $, on, escapeHtml, localTodayIso, copyTextSafe, showToast, showGlobalError, getActiveClasses }) {
   const rep = {
     classId: '',
     periodMode: 'week',        // 'week' | 'month' | 'term'
@@ -62,11 +62,6 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
     clsScope: 'all',           // 'all' | 'filtered'
     loadSeq: 0
   };
-
-  function getActiveClasses() {
-    const active = state.classes.filter((c) => String(c.is_pilot_active) === 'true' || c.is_pilot_active === true);
-    return active.length > 0 ? active : state.classes;
-  }
 
   function ensureSelections() {
     const list = getActiveClasses();

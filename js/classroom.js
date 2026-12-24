@@ -3,6 +3,7 @@
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
 import { apiCall, getToken } from './api.js?v=5.1';
+import { escapeHtml } from './dom-utils.js?v=5.9';
 
 const $ = (id) => document.getElementById(id);
 const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -15,12 +16,6 @@ const tv = {
   weekNumber: 1,
   loadSeq: 0
 };
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function showTvError(msg) {
   const el = $('tv-error');
