@@ -2,7 +2,7 @@
 // MathFlow ป.4-6 — v3.3 Classroom TV Positive Recognition Board (16:9)
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getToken } from './api.js?v=3.3';
+import { apiCall, getToken } from './api.js?v=4.9';
 
 const $ = (id) => document.getElementById(id);
 const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };

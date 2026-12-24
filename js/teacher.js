@@ -2,7 +2,7 @@
 // MathFlow ป.4-6 — v3.3 Teacher Controller (Collapsible Rail + Mobile Shell)
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=3.3';
+import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=4.9';
 import { createDailyController } from './daily.js?v=3.3';
 import { createExamsController } from './exams.js?v=4.7';
 import { createReportsController } from './reports.js?v=3.3';
@@ -579,7 +579,7 @@ function init() {
     if (localStorage.getItem(RAIL_STORAGE_KEY) === '1') applyRailCollapsed(true);
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
     on('term-form', 'submit', handleSaveTerm);
     on('preview-import-btn', 'click', handlePreviewImport);

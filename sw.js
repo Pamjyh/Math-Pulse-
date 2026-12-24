@@ -1,7 +1,7 @@
 // ============================================================================
 // MathFlow ป.4-6 — v3.3 Service Worker (Instant App Shell SWR Cache)
 // ============================================================================
-const SW_CACHE = 'mathflow-shell-v4.8';
+const SW_CACHE = 'mathflow-shell-v4.9';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const PRECACHE_URLS = [
   './css/styles.css?v=3.6',
   './css/scan.css?v=3.7',
   './js/config.js?v=3.3',
-  './js/api.js?v=4.3',
+  './js/api.js?v=4.9',
   './js/icons.js?v=3.3',
   './js/csv-utils.js?v=2.4',
   './js/qinfo-export.js?v=4.7',
@@ -23,7 +23,7 @@ const PRECACHE_URLS = [
   './js/exams.js?v=4.7',
   './js/scan.js?v=3.7',
   './js/reports.js?v=3.3',
-  './js/teacher.js?v=3.6',
+  './js/teacher.js?v=4.9',
   './js/parent.js?v=3.3',
   './js/classroom.js?v=3.3',
   './icon.svg',
