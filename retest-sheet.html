@@ -650,6 +650,22 @@
               }
             });
           }
+          if (res.trails && typeof res.trails === 'object') {
+            Object.entries(res.trails).forEach(([eid, remoteMap]) => {
+              if (!eid || !remoteMap || typeof remoteMap !== 'object') return;
+              const tKey = 'mf_grading_trail_v1_' + eid;
+              let local = {};
+              try { local = JSON.parse(localStorage.getItem(tKey) || '{}') || {}; } catch (_) { local = {}; }
+              let changed = false;
+              Object.entries(remoteMap).forEach(([sid, entry]) => {
+                if (!sid || !entry || !Array.isArray(entry.r)) return;
+                const lTs = local[sid] && local[sid].t ? String(local[sid].t) : '';
+                const rTs = entry.t ? String(entry.t) : '';
+                if (!local[sid] || (rTs && rTs > lTs)) { local[sid] = entry; changed = true; }
+              });
+              if (changed) localStorage.setItem(tKey, JSON.stringify(local));
+            });
+          }
         } catch (_) { /* ignore quota */ }
         _tplCache.clear();
         populateExamDropdown();

@@ -642,8 +642,22 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
             const badgeEl = container.querySelector(`[data-live-badge="${stuId}"]`);
             if (badgeEl) badgeEl.innerHTML = computeLiveBadge(totalScore, false, activeMax, activePass);
             updateScoreEntrySummary(container, students, activeMax, activePass);
-            // Persist immediately to Google Sheets so scores follow across every device
+            // Update local in-memory attempts immediately so switching tabs reflects the score right away
             if (activeExamId) {
+              const existingIdx = ex.attempts.findIndex((a) => a.exam_id === activeExamId && a.student_id === stuId && Number(a.attempt_no || 1) === 1);
+              const passed = activeMax > 0 ? ((Number(totalScore) / activeMax) * 100) >= activePass : false;
+              const rec = {
+                id: existingIdx >= 0 ? ex.attempts[existingIdx].id : `tmp_${activeExamId}_${stuId}`,
+                exam_id: activeExamId,
+                student_id: stuId,
+                attempt_no: 1,
+                score: totalScore,
+                is_absent: false,
+                passed
+              };
+              if (existingIdx >= 0) ex.attempts[existingIdx] = { ...ex.attempts[existingIdx], ...rec };
+              else ex.attempts.push(rec);
+              // Persist immediately to Google Sheets so scores follow across every device
               apiCall('save_exam_attempts', {
                 exam_id: activeExamId,
                 mode: 'initial',
