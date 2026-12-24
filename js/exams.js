@@ -324,7 +324,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           max: String(g.max_score),
           cap: String(minPass),
           rows: String(Math.max(3, Math.min(8, finalRows))),
-          mode: finalRows >= 5 ? 'full' : 'full'
+          mode: 'full'
         });
         if (selectedWrong.length > 0) params.set('wrong', selectedWrong.join(','));
         const retestHref = `retest-sheet.html?${params.toString()}`;
@@ -351,6 +351,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           </div>`;
       }).join('');
 
+      batchStudents.sort((a, b) => (Number(a.seat) || 0) - (Number(b.seat) || 0));
       const printAllBtnHtml = batchStudents.length > 0
         ? `<button type="button" class="retest-pill-btn" data-print-all-exam="${escapeHtml(g.exam_id)}">${ICON_PRINT}<span>พิมพ์ใบแก้ทั้งหมด (${batchStudents.length} คน)</span></button>`
         : '';
@@ -406,8 +407,9 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         const grp = groups.find((g) => g.exam_id === eid);
         if (!grp || !grp.batchPayload || grp.batchPayload.students.length === 0) return;
         try {
+          localStorage.setItem('mf_retest_batch_v1_' + eid, JSON.stringify(grp.batchPayload));
           localStorage.setItem('mf_retest_batch_v1', JSON.stringify(grp.batchPayload));
-          window.open('retest-sheet.html?batch=1', '_blank', 'noopener');
+          window.open(`retest-sheet.html?batch=1&exam=${encodeURIComponent(eid)}`, '_blank', 'noopener');
         } catch (_) {
           showToast('เปิดหน้าพิมพ์ทั้งหมดไม่สำเร็จ');
         }

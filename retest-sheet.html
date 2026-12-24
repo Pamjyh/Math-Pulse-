@@ -459,7 +459,7 @@
       .no-print { display: none !important; }
       .preview-wrap { padding: 0; gap: 0; display: block; }
       #pages-mount { display: block !important; gap: 0 !important; }
-      .a4-page, .print-key-page {
+      .a4-page {
         width: 210mm;
         height: 297mm;
         min-height: 0;
@@ -468,6 +468,21 @@
         overflow: hidden;
         page-break-after: always;
         break-after: page;
+      }
+      .print-key-page {
+        width: 210mm;
+        min-height: 0;
+        height: auto;
+        box-shadow: none;
+        margin: 0;
+        padding: 10mm 12mm;
+        overflow: visible;
+        page-break-after: always;
+        break-after: page;
+      }
+      .print-key-row {
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
       .preview-wrap > .a4-page:last-child,
       .preview-wrap > .print-key-page:last-child,
@@ -588,23 +603,30 @@
     // Pre-fill from URL params or batch payload
     const params = new URLSearchParams(window.location.search);
     const isBatchMode = params.get('batch') === '1';
+    const paramExamId = params.get('exam') || '';
     let batchData = null;
     if (isBatchMode) {
       try {
-        const rawB = localStorage.getItem('mf_retest_batch_v1');
+        const rawB = (paramExamId && localStorage.getItem('mf_retest_batch_v1_' + paramExamId))
+          || localStorage.getItem('mf_retest_batch_v1');
         if (rawB) {
           const parsed = JSON.parse(rawB);
           if (parsed && Array.isArray(parsed.students) && parsed.students.length > 0) batchData = parsed;
         }
       } catch (_) { /* ignore */ }
     }
-    let examId = (batchData && batchData.exam) || params.get('exam') || '';
+    let examId = (batchData && batchData.exam) || paramExamId;
     if (batchData) {
       if (batchData.topic) els.topic.value = batchData.topic;
       if (batchData.max) els.max.value = batchData.max;
       if (batchData.cap) els.cap.value = batchData.cap;
       els.lblIncludeKey.classList.remove('hidden');
       els.batchBanner.classList.remove('hidden');
+      // Hide per-student toolbar controls that do not apply in batch mode (prevents silent no-ops)
+      [els.exam, els.wrong, els.rows].forEach((el) => {
+        const wrap = el.closest('.field');
+        if (wrap) wrap.classList.add('hidden');
+      });
     }
     const stuName = params.get('name') || '';
     const stuRoom = params.get('room') || '';
@@ -1081,7 +1103,13 @@
           pageChunks.push(`<div class="print-key-page"><h2>เฉลยใบแก้ข้อสอบทั้งหมด (สำหรับครู) • ${esc(opts.topic || '')}</h2>${rowsK}</div>`);
         }
         els.pagesMount.innerHTML = pageChunks.join('');
-        els.batchBanner.innerHTML = `<span><strong>โหมดพิมพ์ทั้งหมด:</strong> ${stus.length} คน (${mode === 'half' ? Math.ceil(stus.length / 2) : stus.length} แผ่น A4${els.includeKey.checked && allKeys.length > 0 ? ' + 1 แผ่นเฉลยครู' : ''}) — เลขโจทย์สุ่มต่างกันทุกคน</span>`;
+        const truncatedCnt = mode === 'half'
+          ? stus.filter((s) => (Number(s.rows) || 3) > 4).length
+          : 0;
+        const truncWarn = truncatedCnt > 0
+          ? `<span style="color:#B45309; font-weight:600;">⚠ มี ${truncatedCnt} คนที่ต้องแก้เกิน 4 ข้อ — โหมดครึ่งหน้า A4 จะแสดงเฉพาะ 4 ข้อแรก (แนะนำใช้ A4 เต็มหน้า)</span>`
+          : '';
+        els.batchBanner.innerHTML = `<span><strong>โหมดพิมพ์ทั้งหมด:</strong> ${stus.length} คน (${mode === 'half' ? Math.ceil(stus.length / 2) : stus.length} แผ่น A4${els.includeKey.checked && allKeys.length > 0 ? ' + หน้าเฉลยครูท้ายชุด' : ''}) — เลขโจทย์สุ่มต่างกันทุกคน</span>${truncWarn}`;
         els.reshuffle.classList.toggle('hidden', allKeys.length === 0);
         els.toggleKey.classList.add('hidden');
         els.keyBox.classList.add('hidden');
