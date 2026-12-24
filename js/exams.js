@@ -755,7 +755,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           saved_at: Date.now()
         }));
       } catch (_) { /* ignore quota */ }
-      window.open('scan.html', '_blank', 'noopener');
+      window.location.href = 'scan.html';
     });
 
     on('copy-qinfo-btn', 'click', () => {
