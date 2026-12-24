@@ -241,32 +241,22 @@
     .fix-table col.col-no,
     .fix-table th.col-no,
     .fix-table td.col-no {
-      width: 7%;
-    }
-    .fix-table col.col-why,
-    .fix-table th.col-why,
-    .fix-table td.col-why {
-      width: 22%;
+      width: 8%;
     }
     .fix-table col.col-work,
     .fix-table th.col-work,
     .fix-table td.col-work {
-      width: 71%;
+      width: 92%;
     }
     .half-mode .fix-table col.col-no,
     .half-mode .fix-table th.col-no,
     .half-mode .fix-table td.col-no {
-      width: 8%;
-    }
-    .half-mode .fix-table col.col-why,
-    .half-mode .fix-table th.col-why,
-    .half-mode .fix-table td.col-why {
-      width: 24%;
+      width: 9%;
     }
     .half-mode .fix-table col.col-work,
     .half-mode .fix-table th.col-work,
     .half-mode .fix-table td.col-work {
-      width: 68%;
+      width: 91%;
     }
     .fix-table td.col-no {
       text-align: center;
@@ -849,12 +839,6 @@
         return `
         <tr style="height:${rowH}mm;">
           <td class="col-no">${noHtml}</td>
-          <td class="col-why">
-            <div class="cause-item"><span class="cb"></span> เดา ไม่ได้คิด</div>
-            <div class="cause-item"><span class="cb"></span> อ่านโจทย์ไม่ครบ</div>
-            <div class="cause-item"><span class="cb"></span> ลืมวิธีคิด</div>
-            <div class="cause-item"><span class="cb"></span> คิดเลขผิด</div>
-          </td>
           <td class="col-work">${workInner}</td>
         </tr>`;
       }).join('');
@@ -934,14 +918,12 @@
           <table class="fix-table">
             <colgroup>
               <col class="col-no" />
-              <col class="col-why" />
               <col class="col-work" />
             </colgroup>
             <thead>
               <tr>
                 <th class="col-no">ข้อ</th>
-                <th class="col-why">ข้อเดิมผิดเพราะอะไร (ขีด ✓)</th>
-                <th class="col-work">วิธีทำที่ถูก (ห้ามเขียนแค่ ก. ข.)</th>
+                <th class="col-work">แสดงวิธีทำที่ถูก (ห้ามเขียนแค่ ก. ข.)</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
