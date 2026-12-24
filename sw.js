@@ -1,7 +1,7 @@
 // ============================================================================
 // MathFlow ป.4-6 — v3.3 Service Worker (Instant App Shell SWR Cache)
 // ============================================================================
-const SW_CACHE = 'mathflow-shell-v4.7';
+const SW_CACHE = 'mathflow-shell-v4.8';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -54,6 +54,22 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for HTML pages so every device always sees the latest deployed version on a single refresh
+  const isHtml = req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
+  if (isHtml) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(SW_CACHE).then((cache) => cache.put(req, clone));
+        }
+        return res;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Cache-first (SWR) for versioned JS/CSS/images (?v=...)
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req).then((res) => {
