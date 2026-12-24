@@ -18,6 +18,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     retakeQueue: [],
     currentExamId: '',
     saving: false,
+    queueDirty: false,
     loadSeq: 0
   };
 
@@ -657,6 +658,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
               };
               if (existingIdx >= 0) ex.attempts[existingIdx] = { ...ex.attempts[existingIdx], ...rec };
               else ex.attempts.push(rec);
+              ex.queueDirty = true;
               // Persist immediately to Google Sheets so scores follow across every device
               apiCall('save_exam_attempts', {
                 exam_id: activeExamId,
@@ -666,6 +668,8 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
                 if (r && r.ok) {
                   clearCacheByPrefix('rep_');
                   clearCacheByPrefix('ex_');
+                } else {
+                  showToast(`ซิงก์คะแนนไม่สำเร็จ: ${(r && r.error) || 'กรุณากด "บันทึกคะแนนสอบ" อีกครั้ง'}`);
                 }
               }).catch(() => {
                 showToast('ซิงก์คะแนนไป Google Sheets ไม่สำเร็จ กรุณากด "บันทึกคะแนนสอบ" อีกครั้ง');
@@ -871,7 +875,13 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
       btn.addEventListener('click', () => {
         ex.subTab = btn.dataset.examSubtab;
         renderSubTabs();
-        renderExamsBody();
+        if (ex.subTab === 'queue' && ex.queueDirty) {
+          ex.queueDirty = false;
+          clearCacheByPrefix('ex_');
+          loadExamsAndQueue();
+        } else {
+          renderExamsBody();
+        }
       });
     });
   }
