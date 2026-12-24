@@ -4,7 +4,7 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.9';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, summarizeMissingSeats, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=4.7';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=4.7';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.0';
 import { loadExamTrail, getStudentTrail, mergeRemoteTrail } from './grading-trail.js?v=4.5';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));

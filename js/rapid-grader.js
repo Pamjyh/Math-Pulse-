@@ -327,11 +327,15 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
           </div>`;
       }).join('');
 
-      mount.innerHTML = `
+        const tplCount = cfg.retest_templates ? Object.keys(cfg.retest_templates).length : 0;
+        const tplPill = tplCount > 0
+          ? `<span class="brand-badge tabular" style="background:#DCFCE7; color:#166534;">โจทย์แก้ใหม่: ${tplCount} ข้อ</span>`
+          : `<span class="brand-badge" style="background:#F1F5F9; color:#64748B;">ยังไม่มีโจทย์แก้ใหม่</span>`;
+        mount.innerHTML = `
         ${modeTabs}
-        <p class="muted" style="margin:0 0 10px; font-size:0.8125rem;">
-          เฉลยเก็บไว้บนเครื่องนี้ (กดคีย์ <strong>1–4</strong> หรือ <strong>ก–ง</strong> เพื่อกรอกต่อเนื่องได้) ·
-          แชร์ข้ามเครื่องได้ผ่านปุ่มคัดลอก JSON ด้านล่าง
+        <p class="muted" style="margin:0 0 10px; font-size:0.8125rem; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+          <span>กดคีย์ <strong>1–4</strong> หรือ <strong>ก–ง</strong> เพื่อกรอกต่อเนื่อง · เฉลยซิงก์ข้ามทุกเครื่องผ่าน Google Sheets อัตโนมัติ</span>
+          ${tplPill}
         </p>
         <div class="form-row" style="margin-bottom:10px;">
           <div class="form-group" style="margin-bottom:0;">
@@ -354,6 +358,14 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
           <button type="button" class="btn btn-secondary btn-sm" id="rg-copy-json-btn">คัดลอก JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-paste-json-btn">วาง JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-clear-key-btn">ล้างเฉลย</button>
+        </div>
+        <div id="rg-json-panel" class="hidden" style="margin-top:10px; padding:10px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface-subtle);">
+          <label class="form-label" for="rg-json-textarea" style="margin-bottom:6px; display:block;">วาง JSON เฉลย + retest_templates (ไม่จำกัดความยาว)</label>
+          <textarea id="rg-json-textarea" class="form-textarea" rows="6" placeholder='{"mc_count":10,"answer_key":[...],"retest_templates":{...}}' spellcheck="false" style="font-family:ui-monospace,monospace; font-size:0.8rem;"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="rg-json-apply-btn">นำเข้าและซิงก์ขึ้น Sheets</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="rg-json-cancel-btn">ยกเลิก</button>
+          </div>
         </div>
       `;
     } else if (rg.mode === 'analysis') {
@@ -566,19 +578,47 @@ export function createRapidGraderController({ $, escapeHtml, showToast, onApplyS
     });
 
     const pasteJsonBtn = $('rg-paste-json-btn');
-    if (pasteJsonBtn) pasteJsonBtn.addEventListener('click', () => {
-      const raw = window.prompt('วาง JSON เฉลยจากแชทออกข้อสอบ หรือจากเครื่องอื่น:');
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw);
-        rg.config = saveAnswerConfig(rg.exam.id, parsed);
+    const jsonPanel = $('rg-json-panel');
+    const jsonArea = $('rg-json-textarea');
+    const jsonCancelBtn = $('rg-json-cancel-btn');
+    const jsonApplyBtn = $('rg-json-apply-btn');
+    if (pasteJsonBtn && jsonPanel && jsonArea) {
+      pasteJsonBtn.addEventListener('click', () => {
+        jsonPanel.classList.toggle('hidden');
+        if (!jsonPanel.classList.contains('hidden')) jsonArea.focus();
+      });
+    }
+    if (jsonCancelBtn && jsonPanel) {
+      jsonCancelBtn.addEventListener('click', () => jsonPanel.classList.add('hidden'));
+    }
+    if (jsonApplyBtn && jsonArea) {
+      jsonApplyBtn.addEventListener('click', async () => {
+        const raw = jsonArea.value.trim();
+        if (!raw) return showToast('กรุณาวาง JSON ก่อนกดนำเข้า');
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (err) {
+          return showToast(`รูปแบบ JSON ไม่ถูกต้อง: ${err.message}`);
+        }
+        const norm = saveAnswerConfig(rg.exam.id, parsed, { syncRemote: false });
+        rg.config = norm;
+        const tplCount = norm.retest_templates ? Object.keys(norm.retest_templates).length : 0;
+        const keyCount = norm.answer_key.filter(Boolean).length;
+        jsonApplyBtn.disabled = true;
+        jsonApplyBtn.textContent = 'กำลังซิงก์…';
+        let syncNote = '';
+        try {
+          const r = await apiCall('save_exam_config', { exam_id: rg.exam.id, config: norm });
+          syncNote = r && r.ok ? 'และซิงก์ขึ้น Google Sheets แล้ว' : '(ซิงก์ไม่สำเร็จ: ' + ((r && r.error) || 'ไม่ทราบสาเหตุ') + ')';
+        } catch (_) {
+          syncNote = '(บันทึกในเครื่องแล้ว แต่ซิงก์ขึ้น Sheets ไม่สำเร็จ)';
+        }
         loadCurrentStudentState();
-        showToast('นำเข้าเฉลยเรียบร้อยแล้ว');
+        showToast(`นำเข้าเฉลย ${keyCount} ข้อ · โจทย์แก้ใหม่ ${tplCount} ข้อ ${syncNote}`);
         render();
-      } catch (_) {
-        showToast('รูปแบบ JSON ไม่ถูกต้อง');
-      }
-    });
+      });
+    }
 
     // Item analysis & trail backup/export controls
     const exportTrailBtn = $('rg-export-trail-csv-btn');
