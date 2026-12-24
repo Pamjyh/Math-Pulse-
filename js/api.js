@@ -7,7 +7,7 @@ const TOKEN_KEY = 'mp_teacher_token';
 const CACHE_PREFIX = 'mp_cache_v3_';
 const REQUEST_TIMEOUT_MS = 28000;
 const STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ชั่วโมง (แสดงผลทันที <10ms แล้วค่อยซิงก์เบื้องหลัง)
-const DEFAULT_FRESH_MS = 90 * 1000;      // 90 วินาที (ไม่ยิง Apps Script ซ้ำถี่เวลาสลับแท็บ)
+const DEFAULT_FRESH_MS = 15 * 1000;      // 15 วินาที (อัปเดตข้ามเครื่องเร็วขึ้นโดยไม่ยิงถี่เกินไป)
 
 const memCache = new Map();
 const inFlight = new Map();

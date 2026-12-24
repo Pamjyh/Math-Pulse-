@@ -3,7 +3,7 @@
 // เน้นความสม่ำเสมอในการทำงานและคัดกรองกลุ่มไม่ค่อยทำ/ไม่ได้ทำโดยไม่เพิ่มภาระตรวจย้อนหลัง
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.9';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import {
   renderWeeklyCardHtml, renderClassSummaryCardHtml, renderHabitBarHtml,
   getHabitTierMeta, formatThaiShortDate, exportElementToPng, safeFileSlug

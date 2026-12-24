@@ -1,7 +1,7 @@
 // ============================================================================
 // MathFlow ป.4-6 — v3.3 Daily Participation Check (Stamp Palette + Auto-Save)
 // ============================================================================
-import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=4.9';
+import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import {
   ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK,
   ICON_TAG, ICON_TRASH, ICON_BOLT, ICON_RESET, statusSvgIcon

@@ -2,7 +2,7 @@
 // MathFlow ป.4-6 — v3.3 Parent Portal (Constructive Habits + Zero-Blink SWR)
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=4.9';
+import { apiCall, getCachedData, isCacheFresh, setCachedData } from './api.js?v=5.1';
 import { renderWeeklyCardHtml, exportElementToPng, safeFileSlug } from './card-export.js?v=3.3';
 import { ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK } from './icons.js?v=3.3';
 

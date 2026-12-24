@@ -2,7 +2,7 @@
 // MathFlow ป.4-6 — v3.3 Teacher Controller (Collapsible Rail + Mobile Shell)
 // ============================================================================
 import { CONFIG } from './config.js?v=3.3';
-import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=4.9';
+import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache } from './api.js?v=5.1';
 import { createDailyController } from './daily.js?v=3.3';
 import { createExamsController } from './exams.js?v=5.0';
 import { createReportsController } from './reports.js?v=3.3';
@@ -604,6 +604,33 @@ function init() {
       showLoginView();
       showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
     });
+
+    // Smart cross-device auto-sync (visibilitychange, focus, and 30s active-tab poll)
+    let lastAutoSyncAt = 0;
+    const autoSyncIfSafe = () => {
+      if (!getToken() || document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastAutoSyncAt < 15000) return;
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+      const rgSheet = $('rapid-grader-sheet');
+      const neSheet = $('new-exam-sheet');
+      const stSheet = $('student-edit-sheet');
+      if ((rgSheet && !rgSheet.classList.contains('hidden')) ||
+          (neSheet && !neSheet.classList.contains('hidden')) ||
+          (stSheet && !stSheet.classList.contains('hidden'))) return;
+      lastAutoSyncAt = now;
+      if (state.activeTab === 'exams' && state.activeTerm) {
+        examsCtrl.refresh();
+      } else if (state.activeTab === 'daily' && state.activeTerm) {
+        dailyCtrl.refresh();
+      }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') autoSyncIfSafe();
+    });
+    window.addEventListener('focus', autoSyncIfSafe);
+    setInterval(autoSyncIfSafe, 30000);
 
     if (getToken()) {
       showAppShell();
