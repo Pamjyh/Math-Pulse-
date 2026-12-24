@@ -273,6 +273,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           </div>`;
         }
       }
+      const batchStudents = [];
       const rowsHtml = g.items.map(({ item, idx }) => {
         const isAbsent = Boolean(item.latest_is_absent);
         const prevTxt = isAbsent
@@ -301,6 +302,17 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         }
         const selectedWrong = wrongNums.slice(0, recRows);
         const finalRows = selectedWrong.length > 0 ? selectedWrong.length : recRows;
+        if (!isAbsent) {
+          batchStudents.push({
+            name: item.full_name || item.nickname || '',
+            room: roomName,
+            seat: String(item.seat_no || ''),
+            sid: String(item.student_id || ''),
+            score: String(item.latest_score),
+            rows: Math.max(3, Math.min(8, finalRows)),
+            wrong: selectedWrong
+          });
+        }
         const params = new URLSearchParams({
           exam: g.exam_id,
           topic: `${g.exam_title}${g.exam_topic ? ' ' + g.exam_topic : ''}`.trim(),
@@ -339,10 +351,25 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           </div>`;
       }).join('');
 
+      const printAllBtnHtml = batchStudents.length > 0
+        ? `<button type="button" class="retest-pill-btn" data-print-all-exam="${escapeHtml(g.exam_id)}">${ICON_PRINT}<span>พิมพ์ใบแก้ทั้งหมด (${batchStudents.length} คน)</span></button>`
+        : '';
+      // Cache batch payload data on group object for instant click handler
+      g.batchPayload = {
+        exam: g.exam_id,
+        topic: `${g.exam_title}${g.exam_topic ? ' ' + g.exam_topic : ''}`.trim(),
+        max: String(g.max_score),
+        cap: String(minPass),
+        students: batchStudents
+      };
+
       return `
         <div class="card" style="padding:0; overflow:hidden; margin-bottom:14px;">
           <div style="padding:12px 16px; border-bottom:1px solid var(--color-border); background-color:var(--color-surface-subtle);">
-            <div style="font-weight:700; font-size:0.9375rem;">[ส.${escapeHtml(g.exam_week)}] ${escapeHtml(g.exam_title)} <span class="muted" style="font-weight:500;">(${g.items.length} คน)</span></div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="font-weight:700; font-size:0.9375rem;">[ส.${escapeHtml(g.exam_week)}] ${escapeHtml(g.exam_title)} <span class="muted" style="font-weight:500;">(${g.items.length} คน)</span></div>
+              ${printAllBtnHtml}
+            </div>
             <div class="muted" style="font-size:0.8125rem; margin-top:2px;">เรื่อง ${escapeHtml(g.exam_topic)} · เต็ม <strong class="tabular">${g.max_score}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</div>
             ${topMissHtml}
           </div>
@@ -370,6 +397,20 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         const badgeEl = container.querySelector(`[data-retake-badge="${idx}"]`);
         if (badgeEl && item) badgeEl.innerHTML = computeLiveBadge(inp.value, false, Number(item.max_score), Number(item.pass_percent || 50));
         updateBatchBtnLabel();
+      });
+    });
+
+    container.querySelectorAll('[data-print-all-exam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const eid = btn.dataset.printAllExam;
+        const grp = groups.find((g) => g.exam_id === eid);
+        if (!grp || !grp.batchPayload || grp.batchPayload.students.length === 0) return;
+        try {
+          localStorage.setItem('mf_retest_batch_v1', JSON.stringify(grp.batchPayload));
+          window.open('retest-sheet.html?batch=1', '_blank', 'noopener');
+        } catch (_) {
+          showToast('เปิดหน้าพิมพ์ทั้งหมดไม่สำเร็จ');
+        }
       });
     });
 

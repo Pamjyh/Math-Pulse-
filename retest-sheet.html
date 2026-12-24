@@ -117,8 +117,34 @@
     .preview-wrap {
       padding: 20px 12px 40px;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
     }
+    .batch-banner {
+      max-width: 210mm;
+      width: 100%;
+      background: #EFF6FF;
+      border: 1px solid #93C5FD;
+      color: #1E3A8A;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .print-key-page {
+      width: 210mm;
+      min-height: 297mm;
+      background: #FFFFFF;
+      padding: 12mm 14mm;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12);
+    }
+    .print-key-page h2 { margin: 0 0 8px; font-size: 14pt; color: var(--primary-dark); }
+    .print-key-row { padding: 5px 0; border-bottom: 1px dotted #CBD5E1; font-size: 9.5pt; line-height: 1.45; }
     .a4-page {
       width: 210mm;
       min-height: 297mm;
@@ -431,14 +457,24 @@
     @media print {
       body { background: #FFFFFF; }
       .no-print { display: none !important; }
-      .preview-wrap { padding: 0; }
-      .a4-page {
+      .preview-wrap { padding: 0; gap: 0; display: block; }
+      #pages-mount { display: block !important; gap: 0 !important; }
+      .a4-page, .print-key-page {
         width: 210mm;
         height: 297mm;
         min-height: 0;
         box-shadow: none;
         margin: 0;
         overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+      .preview-wrap > .a4-page:last-child,
+      .preview-wrap > .print-key-page:last-child,
+      #pages-mount > .a4-page:last-child,
+      #pages-mount > .print-key-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
       }
       .work-line { border-bottom-color: #94A3B8; }
     }
@@ -512,13 +548,20 @@
         มีช่องผู้ปกครองเซ็น
       </label>
 
+      <label class="check-field hidden" id="lbl-include-key">
+        <input id="opt-include-key" type="checkbox" checked />
+        พิมพ์หน้าเฉลยครูท้ายชุด
+      </label>
+
       <button id="btn-reshuffle" type="button" class="btn btn-ghost hidden">สุ่มเลขใหม่</button>
       <button id="btn-toggle-key" type="button" class="btn btn-ghost hidden">ดูเฉลยครู</button>
     </div>
   </header>
 
-  <main class="preview-wrap" style="flex-direction:column; align-items:center;">
+  <main class="preview-wrap" id="preview-wrap">
+    <div id="batch-banner" class="batch-banner hidden no-print"></div>
     <div id="teacher-key-box" class="teacher-key-box hidden no-print"></div>
+    <div id="pages-mount" style="display:flex; flex-direction:column; align-items:center; gap:18px;"></div>
     <div id="page" class="a4-page"></div>
   </main>
 
@@ -533,14 +576,36 @@
       cap: document.getElementById('opt-cap'),
       parent: document.getElementById('opt-parent'),
       page: document.getElementById('page'),
+      pagesMount: document.getElementById('pages-mount'),
+      batchBanner: document.getElementById('batch-banner'),
+      includeKey: document.getElementById('opt-include-key'),
+      lblIncludeKey: document.getElementById('lbl-include-key'),
       reshuffle: document.getElementById('btn-reshuffle'),
       toggleKey: document.getElementById('btn-toggle-key'),
       keyBox: document.getElementById('teacher-key-box'),
     };
 
-    // Pre-fill from URL params if opened from a specific exam / student
+    // Pre-fill from URL params or batch payload
     const params = new URLSearchParams(window.location.search);
-    let examId = params.get('exam') || '';
+    const isBatchMode = params.get('batch') === '1';
+    let batchData = null;
+    if (isBatchMode) {
+      try {
+        const rawB = localStorage.getItem('mf_retest_batch_v1');
+        if (rawB) {
+          const parsed = JSON.parse(rawB);
+          if (parsed && Array.isArray(parsed.students) && parsed.students.length > 0) batchData = parsed;
+        }
+      } catch (_) { /* ignore */ }
+    }
+    let examId = (batchData && batchData.exam) || params.get('exam') || '';
+    if (batchData) {
+      if (batchData.topic) els.topic.value = batchData.topic;
+      if (batchData.max) els.max.value = batchData.max;
+      if (batchData.cap) els.cap.value = batchData.cap;
+      els.lblIncludeKey.classList.remove('hidden');
+      els.batchBanner.classList.remove('hidden');
+    }
     const stuName = params.get('name') || '';
     const stuRoom = params.get('room') || '';
     const stuSeat = params.get('seat') || '';
@@ -767,11 +832,11 @@
       return Number(res.toFixed(3));
     }
 
-    function materializeTemplate(tpl, qNo) {
+    function materializeTemplate(tpl, qNo, customStuKey) {
       if (!tpl || typeof tpl.text !== 'string') return null;
       const vars = {};
       if (Array.isArray(tpl.pick) && tpl.pick.length > 0) {
-        const seed = hashStr(`${examId}:${stuId || stuName || 'blank'}:${qNo}:${seedOffset}`);
+        const seed = hashStr(`${examId}:${customStuKey || stuId || stuName || 'blank'}:${qNo}:${seedOffset}`);
         const chosen = tpl.pick[seed % tpl.pick.length];
         ['a', 'b', 'c', 'd'].forEach((k, i) => {
           if (chosen[i] !== undefined) vars[k] = chosen[i];
@@ -804,20 +869,29 @@
       return Math.max(22, Math.floor(usable / rowCount));
     }
 
-    function buildSheetHtml(opts, templates, generatedKeys) {
+    function buildSheetHtml(opts, templates, generatedKeys, stuOverride) {
+      const sName = stuOverride ? stuOverride.name : stuName;
+      const sRoom = stuOverride ? stuOverride.room : stuRoom;
+      const sSeat = stuOverride ? stuOverride.seat : stuSeat;
+      const sId = stuOverride ? (stuOverride.sid || stuOverride.name) : (stuId || stuName);
+      const sScore = stuOverride ? stuOverride.score : stuScore;
+      const sWrong = stuOverride ? (Array.isArray(stuOverride.wrong) ? stuOverride.wrong : []) : wrongList;
+      const sRows = stuOverride ? Math.max(3, Math.min(8, Number(stuOverride.rows) || opts.rows)) : opts.rows;
+      const effRows = opts.mode === 'half' && sRows > 4 ? 4 : sRows;
+
       const topicText = opts.topic.trim()
         ? ` • ${esc(opts.topic.trim())}`
         : ` • เรื่อง ..................................................`;
-      const rowH = calcRowHeightMm(opts.mode, opts.rows);
-      const rowsHtml = Array.from({ length: opts.rows }, (_, idx) => {
-        const qNo = wrongList[idx] || null;
+      const rowH = calcRowHeightMm(opts.mode, effRows);
+      const rowsHtml = Array.from({ length: effRows }, (_, idx) => {
+        const qNo = sWrong[idx] || null;
         const noHtml = qNo
           ? `<div>ข้อ</div><strong style="font-size:1.15em; color:var(--primary-dark);">${qNo}</strong>`
           : `<div>ข้อ</div><span class="blank" style="min-width:26px;"></span>`;
 
         let promptHtml = '';
         if (qNo && templates && templates[String(qNo)]) {
-          const gen = materializeTemplate(templates[String(qNo)], qNo);
+          const gen = materializeTemplate(templates[String(qNo)], qNo, sId);
           if (gen) {
             generatedKeys.push({ qNo, ...gen });
             const skillBadge = gen.skill ? `<span class="tpl-skill">[${esc(gen.skill)}]</span>` : '';
@@ -843,17 +917,17 @@
         </tr>`;
       }).join('');
 
-      const nameField = stuName
-        ? `<span><strong>ชื่อ–สกุล</strong> <span style="border-bottom:1px dotted #64748B; padding:0 8px; font-weight:600;">${esc(stuName)}</span></span>`
+      const nameField = sName
+        ? `<span><strong>ชื่อ–สกุล</strong> <span style="border-bottom:1px dotted #64748B; padding:0 8px; font-weight:600;">${esc(sName)}</span></span>`
         : `<span><strong>ชื่อ–สกุล</strong> <span class="blank blank-name"></span></span>`;
-      const roomField = stuRoom
-        ? `<span><strong>ชั้น</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(stuRoom)}</span></span>`
+      const roomField = sRoom
+        ? `<span><strong>ชั้น</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(sRoom)}</span></span>`
         : `<span><strong>ชั้น</strong> ป.<span class="blank" style="min-width:30px;"></span>/<span class="blank" style="min-width:22px;"></span></span>`;
-      const seatField = stuSeat
-        ? `<span><strong>เลขที่</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(stuSeat)}</span></span>`
+      const seatField = sSeat
+        ? `<span><strong>เลขที่</strong> <span style="border-bottom:1px dotted #64748B; padding:0 6px; font-weight:600;">${esc(sSeat)}</span></span>`
         : `<span><strong>เลขที่</strong> <span class="blank blank-sm"></span></span>`;
-      const scoreBadge = stuScore !== ''
-        ? `<div>รอบแรกได้: <strong style="color:#FDE047;">${esc(stuScore)}</strong> / ${esc(opts.max)}</div>`
+      const scoreBadge = sScore !== ''
+        ? `<div>รอบแรกได้: <strong style="color:#FDE047;">${esc(sScore)}</strong> / ${esc(opts.max)}</div>`
         : `<div>รอบแรกได้: <span class="blank" style="min-width:28px; border-color:#E2E8F0;"></span> / ${esc(opts.max)}</div>`;
 
       const signCols = opts.showParent
@@ -967,6 +1041,56 @@
         showParent: els.parent.checked,
       };
       const templates = loadTemplates(examId);
+
+      // BATCH PRINT MODE: render every student in one continuous print stack!
+      if (batchData) {
+        els.page.classList.add('hidden');
+        els.pagesMount.classList.remove('hidden');
+        const stus = batchData.students;
+        const pageChunks = [];
+        const allKeys = [];
+        if (mode === 'half') {
+          for (let i = 0; i < stus.length; i += 2) {
+            const k1 = [];
+            const s1 = buildSheetHtml(opts, templates, k1, stus[i]);
+            if (k1.length > 0) allKeys.push({ student: stus[i], keys: k1 });
+            let secondHtml = '';
+            if (stus[i + 1]) {
+              const k2 = [];
+              secondHtml =
+                `<div class="cut-line"><span>✂ ตัดแบ่งครึ่งกระดาษ A4 (ได้ 2 คนต่อแผ่น) ✂</span></div>` +
+                buildSheetHtml(opts, templates, k2, stus[i + 1]);
+              if (k2.length > 0) allKeys.push({ student: stus[i + 1], keys: k2 });
+            }
+            pageChunks.push(`<div class="a4-page half-mode">${s1}${secondHtml}</div>`);
+          }
+        } else {
+          stus.forEach((st) => {
+            const k = [];
+            const sh = buildSheetHtml(opts, templates, k, st);
+            if (k.length > 0) allKeys.push({ student: st, keys: k });
+            pageChunks.push(`<div class="a4-page">${sh}</div>`);
+          });
+        }
+        // Optional teacher master answer key page at end of stack
+        if (els.includeKey.checked && allKeys.length > 0) {
+          const rowsK = allKeys.map(({ student, keys }) => {
+            const listTxt = keys.map((g) => `<strong>ข้อ ${g.qNo}:</strong> ${esc(g.answer || '(ตรวจวิธีทำ)')}`).join(' &nbsp;|&nbsp; ');
+            return `<div class="print-key-row"><strong>เลขที่ ${esc(student.seat)} ${esc(student.name)}:</strong> ${listTxt}</div>`;
+          }).join('');
+          pageChunks.push(`<div class="print-key-page"><h2>เฉลยใบแก้ข้อสอบทั้งหมด (สำหรับครู) • ${esc(opts.topic || '')}</h2>${rowsK}</div>`);
+        }
+        els.pagesMount.innerHTML = pageChunks.join('');
+        els.batchBanner.innerHTML = `<span><strong>โหมดพิมพ์ทั้งหมด:</strong> ${stus.length} คน (${mode === 'half' ? Math.ceil(stus.length / 2) : stus.length} แผ่น A4${els.includeKey.checked && allKeys.length > 0 ? ' + 1 แผ่นเฉลยครู' : ''}) — เลขโจทย์สุ่มต่างกันทุกคน</span>`;
+        els.reshuffle.classList.toggle('hidden', allKeys.length === 0);
+        els.toggleKey.classList.add('hidden');
+        els.keyBox.classList.add('hidden');
+        return;
+      }
+
+      // SINGLE PRINT MODE
+      els.pagesMount.classList.add('hidden');
+      els.page.classList.remove('hidden');
       const generatedKeys = [];
       els.page.classList.toggle('half-mode', mode === 'half');
       if (mode === 'half') {
@@ -1001,11 +1125,12 @@
       render();
     });
 
+    els.includeKey.addEventListener('change', render);
     // Fast-path: update only .head-title nodes while typing topic (avoids full A4 DOM rebuild)
     els.topic.addEventListener('input', () => {
       const val = els.topic.value.trim();
       const suffix = val ? ` • ${val}` : ` • เรื่อง ..................................................`;
-      els.page.querySelectorAll('.head-title').forEach((el) => {
+      document.querySelectorAll('.head-title').forEach((el) => {
         el.textContent = `ใบแก้ข้อสอบ${suffix}`;
       });
     });
