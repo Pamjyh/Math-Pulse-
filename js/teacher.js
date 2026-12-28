@@ -6,7 +6,7 @@ import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, s
 import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as getActiveClassesUtil, getClassStudents as getClassStudentsUtil } from './dom-utils.js?v=5.9';
 import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
 import { createDailyController } from './daily.js?v=5.9';
-import { createExamsController } from './exams.js?v=5.14';
+import { createExamsController } from './exams.js?v=5.20';
 import { createReportsController } from './reports.js?v=5.9';
 
 const state = {
@@ -611,6 +611,47 @@ function init() {
       }).catch(() => {});
     };
     window.addEventListener('online', tryDrainQueue);
+    window.addEventListener('beforeunload', (e) => {
+      if (getPendingSyncCount() > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+    const backupBtn = $('backup-term-btn');
+    if (backupBtn) backupBtn.addEventListener('click', () => {
+      try {
+        const snapshot = {
+          exported_at: new Date().toISOString(),
+          term: state.activeTerm || null,
+          classes: state.classes || [],
+          students: state.students || [],
+          configs: {},
+          trails: {},
+          pending_queue: []
+        };
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith('mf_answer_cfg_v1_')) {
+            try { snapshot.configs[k.slice(17)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+          } else if (k.startsWith('mf_grading_trail_v1_')) {
+            try { snapshot.trails[k.slice(20)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+          } else if (k === 'mf_sync_queue_v1') {
+            try { snapshot.pending_queue = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+          }
+        });
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `MathFlow_Backup_${localTodayIso()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('ดาวน์โหลดไฟล์สำรองข้อมูลทั้งเทอมเรียบร้อยแล้ว');
+      } catch (err) {
+        showToast(`สำรองข้อมูลไม่สำเร็จ: ${err.message || err}`);
+      }
+    });
     window.addEventListener('mf:sync-error', (e) => {
       showToast(`ซิงก์ข้อมูลไม่สำเร็จ: ${(e && e.detail) || 'กรุณาตรวจสอบอินเทอร์เน็ต'}`);
     });

@@ -3,6 +3,7 @@
 // Local-first key & per-student trail shared with A5 OMR Scanner
 // ============================================================================
 import { apiCall } from './api.js?v=5.1';
+import { enqueueSyncItem } from './sync-queue.js?v=5.11';
 import {
   loadExamTrail,
   saveExamTrail,
@@ -49,7 +50,17 @@ export function saveAnswerConfig(examId, cfg, { syncRemote = true } = {}) {
     }
   } catch (_) { /* ignore quota */ }
   if (changed && syncRemote && examId && typeof apiCall === 'function') {
-    apiCall('save_exam_config', { exam_id: examId, config: norm }).catch(() => {});
+    const payload = { exam_id: examId, config: norm };
+    const dKey = `cfg:${examId}`;
+    apiCall('save_exam_config', payload)
+      .then((r) => {
+        if (!r || !r.ok) {
+          if (!r || r.code !== 'UNAUTHORIZED') enqueueSyncItem('save_exam_config', payload, dKey);
+        }
+      })
+      .catch(() => {
+        enqueueSyncItem('save_exam_config', payload, dKey);
+      });
   }
   return norm;
 }
@@ -139,7 +150,7 @@ export function normalizeAnswerConfig(cfg) {
   return norm;
 }
 
-export function createRapidGraderController({ $, escapeHtml, showToast, confirmAction, onApplyScore }) {
+export function createRapidGraderController({ $, escapeHtml, showToast, confirmAction, onApplyScore, onRecalculateAll }) {
   const rg = {
     exam: null,
     students: [],
@@ -383,6 +394,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, confirmA
         <div class="rg-grid">${rowsHtml}</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
           <button type="button" class="btn btn-primary" style="flex:1;" data-rg-mode="grade">เสร็จแล้ว เริ่มตรวจนักเรียน</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rg-recalc-all-btn">คำนวณคะแนนใหม่ทั้งห้อง</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-copy-json-btn">คัดลอก JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-paste-json-btn">วาง JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rg-clear-key-btn">ล้างเฉลย</button>
@@ -581,6 +593,23 @@ export function createRapidGraderController({ $, escapeHtml, showToast, confirmA
         rg.responses[idx] = rg.responses[idx] === ch ? '' : ch;
         render();
       });
+    });
+
+    const recalcBtn = $('rg-recalc-all-btn');
+    if (recalcBtn) recalcBtn.addEventListener('click', async () => {
+      if (typeof onRecalculateAll !== 'function') return showToast('ไม่พบฟังก์ชันคำนวณคะแนนใหม่');
+      const ok = confirmAction
+        ? await confirmAction('คำนวณคะแนนใหม่ทั้งห้อง?', 'ระบบจะคิดคะแนนข้อกาใหม่ทุกคนตามเฉลยล่าสุด โดยคงคะแนนข้อเขียนเดิมไว้ แล้วซิงก์ขึ้น Google Sheets')
+        : window.confirm('คำนวณคะแนนใหม่ทั้งห้องตามเฉลยล่าสุด?');
+      if (!ok) return;
+      recalcBtn.disabled = true;
+      recalcBtn.textContent = 'กำลังคำนวณ…';
+      try {
+        await onRecalculateAll({ exam: rg.exam, config: rg.config, students: rg.students });
+      } finally {
+        recalcBtn.disabled = false;
+        recalcBtn.textContent = 'คำนวณคะแนนใหม่ทั้งห้อง';
+      }
     });
 
     const clearKeyBtn = $('rg-clear-key-btn');

@@ -1,7 +1,7 @@
 // ============================================================================
-// MathFlow ป.4-6 — v5.19 Service Worker (Network-first HTML + SWR App Shell)
+// MathFlow ป.4-6 — v5.20 Service Worker (Network-first HTML + SWR App Shell)
 // ============================================================================
-const SW_CACHE = 'mathflow-shell-v5.19';
+const SW_CACHE = 'mathflow-shell-v5.20';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -19,13 +19,13 @@ const PRECACHE_URLS = [
   './js/csv-utils.js?v=2.4',
   './js/qinfo-export.js?v=5.9',
   './js/grading-trail.js?v=5.11',
-  './js/rapid-grader.js?v=5.14',
+  './js/rapid-grader.js?v=5.20',
   './js/card-export.js?v=5.9',
   './js/daily.js?v=5.9',
-  './js/exams.js?v=5.14',
-  './js/scan.js?v=5.19',
+  './js/exams.js?v=5.20',
+  './js/scan.js?v=5.20',
   './js/reports.js?v=5.9',
-  './js/teacher.js?v=5.14',
+  './js/teacher.js?v=5.20',
   './js/parent.js?v=5.9',
   './js/classroom.js?v=5.9',
   './icon.svg',

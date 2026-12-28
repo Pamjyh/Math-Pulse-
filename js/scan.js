@@ -2,11 +2,12 @@
 // MathFlow ป.4-6 — Standalone A5 OMR Sheet Generator + Lazy OpenCV.js Scanner
 // Zero impact on main app load time (OpenCV.js loads strictly on demand)
 // ============================================================================
-import { apiCall, clearCacheByPrefix } from './api.js?v=5.1';
+import { apiCall, clearCacheByPrefix, getToken } from './api.js?v=5.1';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=5.11';
+import { enqueueSyncItem, flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
 import { escapeHtml, showToast } from './dom-utils.js?v=5.9';
-import { normalizeWrittenItems, normalizeDriveUrl } from './rapid-grader.js?v=5.14';
+import { normalizeWrittenItems, normalizeDriveUrl } from './rapid-grader.js?v=5.20';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -438,6 +439,26 @@ function renderBatchTable() {
       if (state.exam && state.exam.id) deleteStudentTrail(state.exam.id, id);
       saveBatch();
       renderBatchTable();
+
+// Auto-drain offline sync queue directly from scan.html when online
+const tryDrainScanQueue = () => {
+  if (!getToken() || getPendingSyncCount() === 0) return;
+  flushSyncQueue(apiCall).then((r) => {
+    if (r && r.sent > 0) {
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      showToast(`ซิงก์รายการที่ค้างไว้ ${r.sent} รายการสำเร็จแล้ว`);
+    }
+  }).catch(() => {});
+};
+window.addEventListener('online', tryDrainScanQueue);
+window.addEventListener('beforeunload', (e) => {
+  if (getPendingSyncCount() > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+if (getToken()) tryDrainScanQueue();
     });
   });
 }
@@ -1451,25 +1472,49 @@ function bindEvents() {
       if (isRealStudent) {
         const examMax = Number(state.exam.max_score) || totals.total;
         const clampedScore = Math.max(0, Math.min(examMax, Number(totals.total)));
-        apiCall('save_exam_attempts', {
+        const attemptPayload = {
           exam_id: state.exam.id,
           mode: 'initial',
           attempts: [{ student_id: stuId, score: clampedScore, is_absent: false }]
-        }).then((r) => {
+        };
+        const attemptKey = `att:${state.exam.id}:${stuId}`;
+        apiCall('save_exam_attempts', attemptPayload).then((r) => {
           if (r && r.ok) {
             clearCacheByPrefix('rep_');
             clearCacheByPrefix('ex_');
             showToast(`ซิงก์คะแนน ${name} = ${clampedScore} ขึ้น Google Sheets แล้ว`);
           } else {
-            showToast(`ซิงก์คะแนน ${name} ไม่สำเร็จ: ${(r && r.error) || 'กรุณาเข้าสู่ระบบครูใหม่'}`);
+            if (!r || r.code !== 'UNAUTHORIZED') enqueueSyncItem('save_exam_attempts', attemptPayload, attemptKey);
+            showToast(`ซิงก์คะแนน ${name} ไม่สำเร็จ — เก็บเข้าคิวรอส่งแล้ว`);
           }
         }).catch(() => {
-          showToast('บันทึกในเครื่องแล้ว (ซิงก์คะแนนขึ้น Sheets ไม่สำเร็จ — ลองใหม่เมื่อต่อเน็ต)');
+          enqueueSyncItem('save_exam_attempts', attemptPayload, attemptKey);
+          showToast('ออฟไลน์ — เก็บคะแนนเข้าคิวรอซิงก์อัตโนมัติแล้ว');
         });
       }
     }
     saveBatch();
     renderBatchTable();
+
+// Auto-drain offline sync queue directly from scan.html when online
+const tryDrainScanQueue = () => {
+  if (!getToken() || getPendingSyncCount() === 0) return;
+  flushSyncQueue(apiCall).then((r) => {
+    if (r && r.sent > 0) {
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      showToast(`ซิงก์รายการที่ค้างไว้ ${r.sent} รายการสำเร็จแล้ว`);
+    }
+  }).catch(() => {});
+};
+window.addEventListener('online', tryDrainScanQueue);
+window.addEventListener('beforeunload', (e) => {
+  if (getPendingSyncCount() > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+if (getToken()) tryDrainScanQueue();
     showToast(`บันทึกคะแนนและร่องรอย ${name} = ${totals.total} แล้ว`);
   });
 
@@ -1520,6 +1565,26 @@ function bindEvents() {
     state.batch = [];
     saveBatch();
     renderBatchTable();
+
+// Auto-drain offline sync queue directly from scan.html when online
+const tryDrainScanQueue = () => {
+  if (!getToken() || getPendingSyncCount() === 0) return;
+  flushSyncQueue(apiCall).then((r) => {
+    if (r && r.sent > 0) {
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      showToast(`ซิงก์รายการที่ค้างไว้ ${r.sent} รายการสำเร็จแล้ว`);
+    }
+  }).catch(() => {});
+};
+window.addEventListener('online', tryDrainScanQueue);
+window.addEventListener('beforeunload', (e) => {
+  if (getPendingSyncCount() > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+if (getToken()) tryDrainScanQueue();
   });
 
   window.addEventListener('beforeunload', stopCamera);
@@ -1539,5 +1604,25 @@ if ($('cfg-duplex-back')) $('cfg-duplex-back').value = state.duplexMode;
 renderPrintPreview();
 renderKeySummary();
 renderBatchTable();
+
+// Auto-drain offline sync queue directly from scan.html when online
+const tryDrainScanQueue = () => {
+  if (!getToken() || getPendingSyncCount() === 0) return;
+  flushSyncQueue(apiCall).then((r) => {
+    if (r && r.sent > 0) {
+      clearCacheByPrefix('rep_');
+      clearCacheByPrefix('ex_');
+      showToast(`ซิงก์รายการที่ค้างไว้ ${r.sent} รายการสำเร็จแล้ว`);
+    }
+  }).catch(() => {});
+};
+window.addEventListener('online', tryDrainScanQueue);
+window.addEventListener('beforeunload', (e) => {
+  if (getPendingSyncCount() > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+if (getToken()) tryDrainScanQueue();
 populateStudentSelect(0);
 bindEvents();

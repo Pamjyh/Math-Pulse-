@@ -4,9 +4,9 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, summarizeMissingSeats, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=5.9';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.14';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.20';
 import { loadExamTrail, getStudentTrail, mergeRemoteTrail, clearExamTrail } from './grading-trail.js?v=5.11';
-import { enqueueSyncItem } from './sync-queue.js?v=5.11';
+import { enqueueSyncItem, getPendingSyncCount } from './sync-queue.js?v=5.11';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
 
@@ -682,6 +682,74 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           escapeHtml,
           showToast,
           confirmAction,
+          onRecalculateAll: async ({ exam: targetExam, config: targetCfg, students: targetStudents }) => {
+            if (!targetExam || !targetExam.id) return;
+            const trail = loadExamTrail(targetExam.id);
+            const tMax = Number(targetExam.max_score) || 10;
+            const tPass = Number(targetExam.pass_percent || 50);
+            const key = Array.isArray(targetCfg.answer_key) ? targetCfg.answer_key : [];
+            const ptsPerQ = Number(targetCfg.points_per_q) || 1;
+            const wMax = Number(targetCfg.written_max) || 0;
+            const batchAttempts = [];
+            let changedCount = 0;
+
+            targetStudents.forEach((st) => {
+              const entry = trail[st.id];
+              if (!entry || !Array.isArray(entry.r)) return;
+              let correct = 0;
+              for (let i = 0; i < targetCfg.mc_count; i++) {
+                if (key[i] && entry.r[i] === key[i]) correct++;
+              }
+              const mcScore = Number((correct * ptsPerQ).toFixed(2));
+              const wScore = (wMax > 0 && entry.w !== null && entry.w !== undefined && entry.w !== '')
+                ? Math.max(0, Math.min(wMax, Number(entry.w) || 0))
+                : 0;
+              const newTotal = Math.max(0, Math.min(tMax, Number((mcScore + wScore).toFixed(2))));
+              const existing = ex.attempts.find((a) => a.exam_id === targetExam.id && a.student_id === st.id && Number(a.attempt_no || 1) === 1);
+              if (!existing || existing.is_absent || Number(existing.score) !== newTotal) changedCount++;
+              batchAttempts.push({ student_id: st.id, score: newTotal, is_absent: false });
+
+              if (existing) {
+                existing.score = newTotal;
+                existing.is_absent = false;
+                existing.passed = ((newTotal / tMax) * 100) >= tPass;
+              } else {
+                ex.attempts.push({
+                  id: `local_${targetExam.id}_${st.id}`,
+                  exam_id: targetExam.id,
+                  student_id: st.id,
+                  attempt_no: 1,
+                  score: newTotal,
+                  is_absent: false,
+                  passed: ((newTotal / tMax) * 100) >= tPass
+                });
+              }
+              const inp = container.querySelector(`[data-score-input="${st.id}"]`);
+              if (inp) { inp.disabled = false; inp.value = String(newTotal); }
+              const badgeEl = container.querySelector(`[data-live-badge="${st.id}"]`);
+              if (badgeEl) badgeEl.innerHTML = computeLiveBadge(newTotal, false, tMax, tPass);
+            });
+
+            if (batchAttempts.length === 0) {
+              return showToast('ยังไม่มีร่องรอยคำตอบรายข้อให้คำนวณใหม่');
+            }
+            updateScoreEntrySummary(container, targetStudents, tMax, tPass);
+            const payload = { exam_id: targetExam.id, mode: 'initial', attempts: batchAttempts };
+            try {
+              const r = await apiCall('save_exam_attempts', payload);
+              if (r && r.ok) {
+                clearCacheByPrefix('rep_');
+                clearCacheByPrefix('ex_');
+                showToast(`คำนวณใหม่ ${batchAttempts.length} คน (คะแนนเปลี่ยน ${changedCount} คน) และซิงก์แล้ว`);
+              } else {
+                if (!r || r.code !== 'UNAUTHORIZED') enqueueSyncItem('save_exam_attempts', payload, `recalc:${targetExam.id}`);
+                showToast(`คำนวณในเครื่องแล้ว ${batchAttempts.length} คน (เข้าคิวรอซิงก์)`);
+              }
+            } catch (_) {
+              enqueueSyncItem('save_exam_attempts', payload, `recalc:${targetExam.id}`);
+              showToast(`ออฟไลน์ — คำนวณใหม่ ${batchAttempts.length} คนแล้ว เก็บเข้าคิวรอซิงก์`);
+            }
+          },
           onApplyScore: (stuId, totalScore) => {
             const activeExamId = ex.currentExamId;
             const activeExamObj = ex.exams.find((item) => item.id === activeExamId) || currentExam;
@@ -785,6 +853,24 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         }
         return r;
       });
+      // Pre-flight check before copying to Q-Info: warn on pending offline queue or missing written scores
+      const pendingSync = getPendingSyncCount();
+      const cfgCheck = loadAnswerConfig(currentExam.id, maxScore);
+      const warnings = [];
+      if (pendingSync > 0) warnings.push(`ยังมี ${pendingSync} รายการรอซิงก์ขึ้น Sheets`);
+      if (cfgCheck.written_max > 0) {
+        const trailMap = loadExamTrail(currentExam.id);
+        const missingWritten = students.filter((s) => {
+          const tr = trailMap[s.id];
+          return tr && Array.isArray(tr.r) && (tr.w === null || tr.w === undefined || String(tr.w).trim() === '');
+        }).map((s) => s.seat_no);
+        if (missingWritten.length > 0) {
+          warnings.push(`เลขที่ ${missingWritten.slice(0, 6).join(', ')}${missingWritten.length > 6 ? '…' : ''} ยังไม่กรอกข้อเขียน`);
+        }
+      }
+      if (warnings.length > 0) {
+        showToast(`⚠️ ตรวจสอบก่อนวาง Q-Info: ${warnings.join(' · ')}`);
+      }
       openQInfoSheet(currentExam, merged, maxScore);
     });
 

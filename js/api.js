@@ -90,7 +90,7 @@ export async function apiCall(action, payload = {}, { requireAuth = true } = {})
     return inFlight.get(dedupeKey);
   }
 
-  const run = async () => {
+  const fetchOnce = async () => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
 
@@ -124,6 +124,22 @@ export async function apiCall(action, payload = {}, { requireAuth = true } = {})
       window.dispatchEvent(new CustomEvent('mp:unauthorized'));
     }
     return data;
+  };
+
+  const run = async () => {
+    const maxAttempts = READ_ACTIONS.has(action) ? 2 : 1;
+    let lastErr;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await fetchOnce();
+      } catch (err) {
+        lastErr = err;
+        if (attempt + 1 < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 900));
+        }
+      }
+    }
+    throw lastErr;
   };
 
   const promise = run();
