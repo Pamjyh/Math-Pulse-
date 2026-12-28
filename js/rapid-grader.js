@@ -411,8 +411,23 @@ export function createRapidGraderController({ $, escapeHtml, showToast, confirmA
     } else if (rg.mode === 'analysis') {
       const ia = computeItemAnalysis(trailMap, cfg.answer_key, cfg.mc_count);
       const reviewItems = ia.items.filter((x) => x.needsReview);
+      const topWeakSkills = ia.totalGraded > 0
+        ? [...ia.items]
+            .filter((x) => x.pct < 70 && x.answered > 0)
+            .sort((a, b) => a.pct - b.pct)
+            .slice(0, 3)
+            .map((x) => {
+              const tpl = cfg.retest_templates && cfg.retest_templates[String(x.qNo)];
+              const label = tpl && tpl.skill ? tpl.skill : `ข้อ ${x.qNo}`;
+              return `${escapeHtml(label)} (ผิด ${100 - x.pct}%)`;
+            })
+        : [];
+      const topSkillsBanner = topWeakSkills.length > 0
+        ? `<div class="alert alert-warn" style="margin:0 0 10px; font-size:0.8125rem;"><strong>ทักษะที่ควรทวนต้นคาบหน้า:</strong> ${topWeakSkills.join(' · ')}</div>`
+        : '';
       mount.innerHTML = `
         ${modeTabs}
+        ${topSkillsBanner}
         <div class="rg-score-strip">
           <div>
             <span class="muted" style="font-size:0.8125rem;">ร่องรอยการตรวจที่บันทึกไว้</span>

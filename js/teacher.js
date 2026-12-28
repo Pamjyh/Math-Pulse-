@@ -5,8 +5,8 @@ import { CONFIG } from './config.js?v=3.3';
 import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache, clearCacheByPrefix } from './api.js?v=5.1';
 import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as getActiveClassesUtil, getClassStudents as getClassStudentsUtil } from './dom-utils.js?v=5.9';
 import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
-import { createDailyController } from './daily.js?v=5.9';
-import { createExamsController } from './exams.js?v=5.20';
+import { createDailyController } from './daily.js?v=5.21';
+import { createExamsController } from './exams.js?v=5.21';
 import { createReportsController } from './reports.js?v=5.9';
 
 const state = {
@@ -618,26 +618,47 @@ function init() {
       }
     });
     const backupBtn = $('backup-term-btn');
-    if (backupBtn) backupBtn.addEventListener('click', () => {
+    if (backupBtn) backupBtn.addEventListener('click', async () => {
+      backupBtn.disabled = true;
+      backupBtn.textContent = 'กำลังดึงข้อมูล…';
       try {
-        const snapshot = {
-          exported_at: new Date().toISOString(),
-          term: state.activeTerm || null,
-          classes: state.classes || [],
-          students: state.students || [],
-          configs: {},
-          trails: {},
-          pending_queue: []
-        };
-        Object.keys(localStorage).forEach((k) => {
-          if (k.startsWith('mf_answer_cfg_v1_')) {
-            try { snapshot.configs[k.slice(17)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
-          } else if (k.startsWith('mf_grading_trail_v1_')) {
-            try { snapshot.trails[k.slice(20)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
-          } else if (k === 'mf_sync_queue_v1') {
-            try { snapshot.pending_queue = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+        let snapshot;
+        let label = 'ข้อมูลในเครื่อง';
+        try {
+          const cloud = await apiCall('export_full_backup', {});
+          if (cloud && cloud.ok && cloud.sheets) {
+            snapshot = {
+              exported_at: cloud.exported_at || new Date().toISOString(),
+              source: 'google_sheets',
+              sheets: cloud.sheets,
+              pending_queue: []
+            };
+            label = 'ข้อมูลสดทั้ง 9 ตารางจาก Google Sheets';
           }
-        });
+        } catch (_) { /* fall back to local snapshot below */ }
+        if (!snapshot) {
+          snapshot = {
+            exported_at: new Date().toISOString(),
+            source: 'local_cache',
+            term: state.activeTerm || null,
+            classes: state.classes || [],
+            students: state.students || [],
+            configs: {},
+            trails: {},
+            pending_queue: []
+          };
+          Object.keys(localStorage).forEach((k) => {
+            if (k.startsWith('mf_answer_cfg_v1_')) {
+              try { snapshot.configs[k.slice(17)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+            } else if (k.startsWith('mf_grading_trail_v1_')) {
+              try { snapshot.trails[k.slice(20)] = JSON.parse(localStorage.getItem(k)); } catch (_) {}
+            }
+          });
+        }
+        try {
+          const rawQ = localStorage.getItem('mf_sync_queue_v1');
+          if (rawQ) snapshot.pending_queue = JSON.parse(rawQ);
+        } catch (_) {}
         const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -647,9 +668,12 @@ function init() {
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
-        showToast('ดาวน์โหลดไฟล์สำรองข้อมูลทั้งเทอมเรียบร้อยแล้ว');
+        showToast(`ดาวน์โหลดสำรอง (${label}) เรียบร้อยแล้ว`);
       } catch (err) {
         showToast(`สำรองข้อมูลไม่สำเร็จ: ${err.message || err}`);
+      } finally {
+        backupBtn.disabled = false;
+        backupBtn.textContent = 'ดาวน์โหลด JSON สำรอง';
       }
     });
     window.addEventListener('mf:sync-error', (e) => {

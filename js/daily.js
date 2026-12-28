@@ -2,6 +2,7 @@
 // MathFlow ป.4-6 — v5.9 Daily Participation Check (Stamp Palette + Auto-Save)
 // ============================================================================
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
+import { enqueueSyncItem } from './sync-queue.js?v=5.11';
 import {
   ICON_CHECK, ICON_PARTIAL, ICON_MISS, ICON_ABSENT, ICON_CLOCK,
   ICON_TAG, ICON_TRASH, ICON_BOLT, ICON_RESET, statusSvgIcon
@@ -145,18 +146,23 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
         daily.saveState = 'saving';
         updateAutoSavePill();
 
+        const asgPayload = {
+          assignment: {
+            id: currentAsg.id,
+            title: currentAsg.title,
+            type: currentAsg.type,
+            topic: currentAsg.topic,
+            assigned_date: currentAsg.assigned_date
+          },
+          submissions
+        };
         try {
-          const res = await apiCall('save_assignment_and_submissions', {
-            assignment: {
-              id: currentAsg.id,
-              title: currentAsg.title,
-              type: currentAsg.type,
-              topic: currentAsg.topic,
-              assigned_date: currentAsg.assigned_date
-            },
-            submissions
-          });
-          if (!res.ok) throw new Error(res.error || 'บันทึกไม่สำเร็จ');
+          const res = await apiCall('save_assignment_and_submissions', asgPayload);
+          if (!res.ok) {
+            const errObj = new Error(res.error || 'บันทึกไม่สำเร็จ');
+            errObj.isUnauthorized = res.code === 'UNAUTHORIZED';
+            throw errObj;
+          }
 
           daily.submissionsByAsg[targetAsgId] = submissions
             .map((s) => Object.assign({ assignment_id: targetAsgId }, s));
@@ -175,6 +181,16 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
             updateAutoSavePill();
           }
         } catch (err) {
+          if (!err || !err.isUnauthorized) {
+            enqueueSyncItem('save_assignment_and_submissions', asgPayload, `asg_sub:${targetAsgId}`);
+          }
+          daily.submissionsByAsg[targetAsgId] = submissions
+            .map((s) => Object.assign({ assignment_id: targetAsgId }, s));
+          setCachedData(`asg_${targetTermId}_${targetClassId}`, {
+            ok: true,
+            assignments: daily.assignments,
+            submissions: Object.values(daily.submissionsByAsg).flat()
+          });
           daily.saveState = 'error';
           daily.lastSaveError = err && err.message ? err.message : 'เชื่อมต่อไม่สำเร็จ';
           updateAutoSavePill();
@@ -621,6 +637,12 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
   }
 
   function bindEvents() {
+    window.addEventListener('beforeunload', (e) => {
+      if (daily.isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
     on('new-asg-btn', 'click', openNewAssignmentSheet);
     on('close-asg-sheet-btn', 'click', closeNewAssignmentSheet);
     on('new-asg-sheet', 'click', (e) => { if (e.target === $('new-asg-sheet')) closeNewAssignmentSheet(); });

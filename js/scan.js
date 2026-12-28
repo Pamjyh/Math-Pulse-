@@ -7,7 +7,7 @@ import { downloadCsv } from './csv-utils.js?v=2.4';
 import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=5.11';
 import { enqueueSyncItem, flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
 import { escapeHtml, showToast } from './dom-utils.js?v=5.9';
-import { normalizeWrittenItems, normalizeDriveUrl } from './rapid-grader.js?v=5.20';
+import { normalizeWrittenItems, normalizeDriveUrl } from './rapid-grader.js?v=5.21';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -32,6 +32,8 @@ const MID_MARKER_Y = BOX_H / 2; // 90mm below top corner center
 // Auto-steady multi-frame consensus state
 const autoScan = {
   active: false,
+  continuous: false,
+  lastSavedSeat: 0,
   timer: null,
   frames: [], // array of { corners, results, seatNo }
   busy: false
@@ -527,6 +529,7 @@ async function startCamera() {
     $('stop-cam-btn').classList.remove('hidden');
     $('capture-btn').classList.remove('hidden');
     if ($('auto-scan-btn')) $('auto-scan-btn').classList.remove('hidden');
+    if ($('continuous-scan-btn')) $('continuous-scan-btn').classList.remove('hidden');
     $('start-cam-btn').classList.add('hidden');
   } catch (err) {
     showToast('เปิดกล้องไม่สำเร็จ — ใช้ปุ่ม "เลือกรูปถ่ายใบคำตอบ" แทนได้เลยครับ');
@@ -535,6 +538,8 @@ async function startCamera() {
 
 function stopAutoScan() {
   autoScan.active = false;
+  autoScan.continuous = false;
+  autoScan.lastSavedSeat = 0;
   autoScan.frames = [];
   autoScan.busy = false;
   if (autoScan.timer) {
@@ -547,6 +552,13 @@ function stopAutoScan() {
     btn.textContent = 'สแกนอัตโนมัติ (3 เฟรม)';
     btn.classList.remove('btn-primary');
     btn.classList.add('btn-secondary');
+  }
+  const cBtn = $('continuous-scan-btn');
+  if (cBtn) {
+    cBtn.setAttribute('aria-pressed', 'false');
+    cBtn.textContent = 'ส่องต่อเนื่อง (ไม่ต้องแตะ)';
+    cBtn.classList.remove('btn-primary');
+    cBtn.classList.add('btn-secondary');
   }
 }
 
@@ -562,6 +574,7 @@ function stopCamera() {
   $('stop-cam-btn').classList.add('hidden');
   $('capture-btn').classList.add('hidden');
   if ($('auto-scan-btn')) $('auto-scan-btn').classList.add('hidden');
+  if ($('continuous-scan-btn')) $('continuous-scan-btn').classList.add('hidden');
   $('start-cam-btn').classList.remove('hidden');
 }
 
@@ -1352,63 +1365,100 @@ function bindEvents() {
     processImageCanvas(canvas);
   });
 
-  if ($('auto-scan-btn')) {
-    $('auto-scan-btn').addEventListener('click', () => {
-      if (autoScan.active) {
-        stopAutoScan();
-        return;
-      }
-      if (!window.cv || !window.cv.Mat) {
-        showToast('กรุณาโหลดระบบสแกน OpenCV ก่อนเปิดโหมดอัตโนมัติครับ');
-        return;
-      }
-      autoScan.active = true;
-      autoScan.frames = [];
-      const btn = $('auto-scan-btn');
-      btn.setAttribute('aria-pressed', 'true');
-      btn.textContent = 'กำลังเล็ง (0/3)…';
-      btn.classList.remove('btn-secondary');
-      btn.classList.add('btn-primary');
+  const startAutoLoop = (continuousMode) => {
+    if (!window.cv || !window.cv.Mat) {
+      showToast('กรุณาโหลดระบบสแกน OpenCV ก่อนเปิดโหมดอัตโนมัติครับ');
+      return;
+    }
+    autoScan.active = true;
+    autoScan.continuous = continuousMode;
+    autoScan.lastSavedSeat = 0;
+    autoScan.frames = [];
+    const activeBtn = continuousMode ? $('continuous-scan-btn') : $('auto-scan-btn');
+    if (activeBtn) {
+      activeBtn.setAttribute('aria-pressed', 'true');
+      activeBtn.textContent = continuousMode ? 'กำลังส่องต่อเนื่อง (0/3)…' : 'กำลังเล็ง (0/3)…';
+      activeBtn.classList.remove('btn-secondary');
+      activeBtn.classList.add('btn-primary');
+    }
 
-      autoScan.timer = setInterval(() => {
-        if (!autoScan.active || autoScan.busy) return;
-        const video = $('cam-video');
-        if (!video || !video.videoWidth) return;
-        autoScan.busy = true;
-        try {
-          const canvas = $('src-canvas');
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          canvas.getContext('2d').drawImage(video, 0, 0);
-          const frame = processImageCanvas(canvas, { silent: true });
-          if (frame && frame.skipped === 'blur') {
-            btn.textContent = `ภาพเบลอ รอโฟกัส (${autoScan.frames.length}/3)`;
-          } else if (frame) {
-            // Require camera steadiness across consecutive frames (reject motion-blurred jumps)
-            const prev = autoScan.frames[autoScan.frames.length - 1];
-            const isSteady = !prev || (
-              Math.hypot(frame.quad.tl.x - prev.quad.tl.x, frame.quad.tl.y - prev.quad.tl.y) <= 18 &&
-              Math.hypot(frame.quad.br.x - prev.quad.br.x, frame.quad.br.y - prev.quad.br.y) <= 18
-            );
-            if (isSteady) autoScan.frames.push(frame);
-            else autoScan.frames = [frame];
-            btn.textContent = `กำลังเล็ง (${autoScan.frames.length}/3)…`;
-            if (autoScan.frames.length >= 3) {
-              const merged = mergeConsensusFrames(autoScan.frames, state.mcCount);
-              state.lastScan = { seatNo: merged.seatNo, results: merged.results, writtenScore: 0 };
-              renderScanResult();
-              const ambig = merged.results.filter((r) => r.ambiguous).length;
-              playScanBeep();
+    autoScan.timer = setInterval(() => {
+      if (!autoScan.active || autoScan.busy) return;
+      const video = $('cam-video');
+      if (!video || !video.videoWidth) return;
+      autoScan.busy = true;
+      try {
+        const canvas = $('src-canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const frame = processImageCanvas(canvas, { silent: true });
+        if (frame && frame.skipped === 'blur') {
+          if (activeBtn) activeBtn.textContent = `ภาพเบลอ รอโฟกัส (${autoScan.frames.length}/3)`;
+        } else if (frame) {
+          // Require camera steadiness across consecutive frames (reject motion-blurred jumps)
+          const prev = autoScan.frames[autoScan.frames.length - 1];
+          const isSteady = !prev || (
+            Math.hypot(frame.quad.tl.x - prev.quad.tl.x, frame.quad.tl.y - prev.quad.tl.y) <= 18 &&
+            Math.hypot(frame.quad.br.x - prev.quad.br.x, frame.quad.br.y - prev.quad.br.y) <= 18
+          );
+          if (isSteady) autoScan.frames.push(frame);
+          else autoScan.frames = [frame];
+          if (activeBtn) {
+            activeBtn.textContent = autoScan.continuous
+              ? `กำลังส่องต่อเนื่อง (${autoScan.frames.length}/3)…`
+              : `กำลังเล็ง (${autoScan.frames.length}/3)…`;
+          }
+          if (autoScan.frames.length >= 3) {
+            const merged = mergeConsensusFrames(autoScan.frames, state.mcCount);
+            autoScan.frames = [];
+            if (autoScan.continuous && merged.seatNo > 0 && merged.seatNo === autoScan.lastSavedSeat) {
+              if (activeBtn) activeBtn.textContent = `บันทึกเลขที่ ${merged.seatNo} แล้ว · ส่องใบถัดไป`;
+              return;
+            }
+            state.lastScan = { seatNo: merged.seatNo, results: merged.results, writtenScore: 0 };
+            renderScanResult();
+            const ambig = merged.results.filter((r) => r.ambiguous).length;
+            playScanBeep();
+            if (autoScan.continuous && merged.seatNo > 0 && ambig === 0 && $('save-scan-row-btn')) {
+              const seatMatchesRoster = state.students.length === 0 || state.students.some((s) => Number(s.seat_no) === merged.seatNo);
+              if (!seatMatchesRoster) {
+                showToast(`หยุดชั่วคราว: เลขที่ ${merged.seatNo} ไม่อยู่ในรายชื่อห้องนี้ — เลือกนักเรียนแล้วกดบันทึก`);
+                stopAutoScan();
+                return;
+              }
+              autoScan.lastSavedSeat = merged.seatNo;
+              $('save-scan-row-btn').click();
+              if (activeBtn) activeBtn.textContent = `บันทึกเลขที่ ${merged.seatNo} ✓ · ส่องใบถัดไป`;
+            } else if (autoScan.continuous) {
+              showToast(ambig
+                ? `หยุดชั่วคราว: พบ ${ambig} ข้อที่ต้องตรวจซ้ำ (แตะแก้แล้วกดบันทึก)`
+                : 'หยุดชั่วคราว: ไม่พบรหัสเลขที่บนใบ — เลือกนักเรียนแล้วกดบันทึก');
+              stopAutoScan();
+            } else {
               showToast(ambig
                 ? `โหวต 3 เฟรมสำเร็จ · พบ ${ambig} ข้อที่ต้องตรวจซ้ำ`
                 : 'โหวต 3 เฟรมชัดเจนครบทุกข้อ ✓');
               stopAutoScan();
             }
           }
-        } finally {
-          autoScan.busy = false;
         }
-      }, 320);
+      } finally {
+        autoScan.busy = false;
+      }
+    }, 320);
+  };
+
+  if ($('auto-scan-btn')) {
+    $('auto-scan-btn').addEventListener('click', () => {
+      if (autoScan.active) return stopAutoScan();
+      startAutoLoop(false);
+    });
+  }
+  if ($('continuous-scan-btn')) {
+    $('continuous-scan-btn').addEventListener('click', () => {
+      if (autoScan.active) return stopAutoScan();
+      startAutoLoop(true);
     });
   }
 

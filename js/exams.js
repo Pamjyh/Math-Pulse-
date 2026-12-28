@@ -4,11 +4,83 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, summarizeMissingSeats, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=5.9';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.20';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.21';
 import { loadExamTrail, getStudentTrail, mergeRemoteTrail, clearExamTrail } from './grading-trail.js?v=5.11';
 import { enqueueSyncItem, getPendingSyncCount } from './sync-queue.js?v=5.11';
 
 const calcMinPass = (maxScore, passPct) => Number(((Number(maxScore) * Number(passPct)) / 100).toFixed(2));
+
+// Exact mirror of retest-sheet.html FNV-1a hash & safe arithmetic evaluator
+function hashRetestSeed(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+function evalRetestExpr(expr, vars) {
+  if (!expr || !/^[a-d0-9+\-*/().\s]+$/i.test(expr)) return null;
+  const tokens = expr.match(/[a-d]|\d+(?:\.\d+)?|[+\-*/()]/gi);
+  if (!tokens) return null;
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+  function parseExpr() {
+    let val = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const r = parseTerm();
+      val = op === '+' ? val + r : val - r;
+    }
+    return val;
+  }
+  function parseTerm() {
+    let val = parseFactor();
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const r = parseFactor();
+      val = op === '*' ? val * r : (r === 0 ? NaN : val / r);
+    }
+    return val;
+  }
+  function parseFactor() {
+    const t = peek();
+    if (!t) return NaN;
+    if (t === '(') {
+      consume();
+      const v = parseExpr();
+      if (peek() === ')') consume();
+      return v;
+    }
+    if (t === '-') { consume(); return -parseFactor(); }
+    if (t === '+') { consume(); return parseFactor(); }
+    consume();
+    if (/^[a-d]$/i.test(t)) return Number(vars[t.toLowerCase()]);
+    return Number(t);
+  }
+  const out = parseExpr();
+  return Number.isFinite(out) ? Number(out.toFixed(4)) : null;
+}
+
+function computeStudentRetestKeyPreview(examId, stuId, selectedWrong, templates) {
+  if (!templates || !Array.isArray(selectedWrong) || selectedWrong.length === 0) return '';
+  const parts = [];
+  selectedWrong.forEach((qNo) => {
+    const tpl = templates[String(qNo)];
+    if (!tpl || !tpl.ans || !Array.isArray(tpl.pick) || tpl.pick.length === 0) return;
+    const seed = hashRetestSeed(`${examId}:${stuId || 'blank'}:${qNo}:0`);
+    const chosen = tpl.pick[seed % tpl.pick.length];
+    const vars = {};
+    ['a', 'b', 'c', 'd'].forEach((k, i) => { if (chosen[i] !== undefined) vars[k] = chosen[i]; });
+    const val = evalRetestExpr(tpl.ans, vars);
+    if (val !== null) {
+      parts.push(`ข้อ ${qNo}: <strong>${escapeHtml(val)}${tpl.unit ? ' ' + escapeHtml(tpl.unit) : ''}</strong>`);
+    }
+  });
+  return parts.join(' · ');
+}
 
 export function createExamsController({ state, $, on, escapeHtml, localTodayIso, showToast, showGlobalError, confirmAction, getActiveClasses, getClassStudents }) {
   const ex = {
@@ -325,6 +397,12 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         const recLabel = wrongNums.length > 0
           ? `ผิด ${wrongNums.length} ข้อ${hasTemplates ? ' · มีโจทย์ใหม่' : ''}`
           : `แนะนำแก้ ${recRows} ข้อ`;
+        const keyPreview = (!isAbsent && hasTemplates)
+          ? computeStudentRetestKeyPreview(g.exam_id, item.student_id, selectedWrong, answerCfg.retest_templates)
+          : '';
+        const keyPreviewHtml = keyPreview
+          ? `<details style="margin-top:3px; font-size:0.75rem;"><summary class="muted" style="cursor:pointer;">ดูเฉลยใบแก้</summary><div style="margin-top:2px; color:#166534;">${keyPreview}</div></details>`
+          : '';
 
         return `
           <div class="score-row">
@@ -336,6 +414,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
                   <span>${prevTxt}</span>
                   ${!isAbsent ? `<a href="${escapeHtml(retestHref)}" target="_blank" rel="noopener" class="retest-pill-btn">${ICON_PRINT}<span>พิมพ์ใบแก้ (${recLabel})</span></a>` : ''}
                 </div>
+                ${keyPreviewHtml}
               </div>
             </div>
             <div class="score-controls">
