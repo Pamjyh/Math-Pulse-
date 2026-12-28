@@ -53,7 +53,7 @@ function buildSheetLayout(mcCount) {
   const colW = cols === 1 ? 66 : (cols === 2 ? 56 : 38);
   const colStartX = cols === 1 ? 27 : (cols === 2 ? 4 : 3);
   const choiceStep = cols === 3 ? 6.8 : 8.8;
-  const bubbleR = cols === 3 ? 2.15 : 2.35; // 4.3–4.7mm diameter
+  const bubbleR = cols === 1 ? 2.62 : (cols === 2 ? 2.35 : 2.15); // Larger 5.24mm circles for 5–17 item quizzes
 
   const questions = [];
   for (let i = 0; i < n; i++) {
@@ -70,6 +70,15 @@ function buildSheetLayout(mcCount) {
     questions.push({ qNo: i + 1, labelX: xBase + 4.5, y, bubbles });
   }
 
+  // Row timing marks along the right edge (x=116.5..119.7mm, zero overlap with 1/2/3-col bubbles!)
+  const timingMarks = Array.from({ length: rowsPerCol }, (_, r) => ({
+    row: r,
+    x: 116.4,
+    y: gridTop + r * rowStep + rowStep / 2,
+    w: 3.2,
+    h: 1.5
+  }));
+
   // 6-bit binary seat ID strip (seats 1..63) readable 100% offline
   const seatBits = Array.from({ length: 6 }, (_, b) => ({
     bit: b,
@@ -78,7 +87,7 @@ function buildSheetLayout(mcCount) {
     size: 3.4
   }));
 
-  return { n, cols, rowsPerCol, rowStep, bubbleR, questions, seatBits };
+  return { n, cols, rowsPerCol, rowStep, bubbleR, questions, timingMarks, seatBits };
 }
 
 function loadInitialState() {
@@ -208,13 +217,18 @@ function renderA5CardSvg(student = null) {
 
   const bubblesSvg = layout.questions.map((q) => {
     const bHtml = q.bubbles.map((b) => `
-      <circle cx="${BOX_X0 + b.cx}" cy="${BOX_Y0 + b.cy}" r="${b.r}" fill="#FFFFFF" stroke="#6B7280" stroke-width="0.32"/>
+      <circle cx="${BOX_X0 + b.cx}" cy="${BOX_Y0 + b.cy}" r="${b.r}" fill="#FFFFFF" stroke="#6B7280" stroke-width="0.30"/>
+      <text x="${BOX_X0 + b.cx}" y="${BOX_Y0 + b.cy + 0.85}" font-size="2.2" text-anchor="middle" fill="#D1D5DB">${b.choice}</text>
     `).join('');
     return `
       <text x="${BOX_X0 + q.labelX}" y="${BOX_Y0 + q.y + 1.05}" font-size="3.0" font-weight="600" text-anchor="end" fill="#1F2937">${q.qNo}</text>
       ${bHtml}
     `;
   }).join('');
+
+  const timingMarksSvg = layout.timingMarks.map((tm) =>
+    `<rect x="${BOX_X0 + tm.x}" y="${BOX_Y0 + tm.y - tm.h / 2}" width="${tm.w}" height="${tm.h}" fill="#000000"/>`
+  ).join('');
 
   const midMarkerRect = (cx, cy) =>
     `<rect x="${cx - MID_MARKER_SIZE / 2}" y="${cy - MID_MARKER_SIZE / 2}" width="${MID_MARKER_SIZE}" height="${MID_MARKER_SIZE}" fill="#000000"/>`;
@@ -246,6 +260,7 @@ function renderA5CardSvg(student = null) {
       <line x1="${BOX_X0 + 3}" y1="${BOX_Y0 + 37.5}" x2="${BOX_X0 + BOX_W - 3}" y2="${BOX_Y0 + 37.5}" stroke="#000000" stroke-width="0.3"/>
 
       ${headerChoices.join('')}
+      ${timingMarksSvg}
       ${bubblesSvg}
       ${writtenSvg}
       <text x="${CARD_W_MM / 2}" y="${CARD_H_MM - 5}" font-size="2.3" text-anchor="middle" fill="#666666">MathFlow A5 (100% Scale) · อย่าพับหรือขีดทับสี่เหลี่ยมสีดำทั้ง 4 มุม</text>
@@ -655,6 +670,127 @@ function measureBubbleFillFromGray(grayData, width, height, cx, cy, rPx, blackRe
   return Math.max(0, Math.min(1, (paperLum - bubbleLum) / denom));
 }
 
+function measureBubbleFillCentered(grayData, width, height, cx, cy, rPx, blackRef) {
+  // 9-direction micro-centering (±3px) to catch faint or slightly off-center student shading
+  const offsets = [
+    [0, 0],
+    [-3, 0], [3, 0], [0, -3], [0, 3],
+    [-2, -2], [2, -2], [-2, 2], [2, 2]
+  ];
+  let best = 0;
+  for (let i = 0; i < offsets.length; i++) {
+    const v = measureBubbleFillFromGray(grayData, width, height, cx + offsets[i][0], cy + offsets[i][1], rPx, blackRef);
+    if (v > best) best = v;
+  }
+  return best;
+}
+
+/**
+ * Pure helper: fast subsampled Laplacian variance on warped grayscale center.
+ * Low variance indicates motion blur / out-of-focus camera frame.
+ */
+function computeSharpnessScore(grayData, width, height) {
+  const x0 = Math.floor(width * 0.15);
+  const x1 = Math.floor(width * 0.85);
+  const y0 = Math.floor(height * 0.22);
+  const y1 = Math.floor(height * 0.85);
+  let sum = 0;
+  let sumSq = 0;
+  let cnt = 0;
+  for (let y = y0; y < y1; y += 3) {
+    const row = y * width;
+    for (let x = x0; x < x1; x += 3) {
+      const idx = row + x;
+      const lap = 4 * grayData[idx] - grayData[idx - 1] - grayData[idx + 1] - grayData[idx - width] - grayData[idx + width];
+      sum += lap;
+      sumSq += lap * lap;
+      cnt++;
+    }
+  }
+  if (cnt === 0) return 0;
+  const mean = sum / cnt;
+  return Math.max(0, sumSq / cnt - mean * mean);
+}
+
+/**
+ * Pure helper: find per-row vertical shift (dy in px) using right-edge Row Timing Marks.
+ * Returns null if sheet has fewer than 60% matched marks (backward-compatible with older sheets).
+ */
+function computeRowTimingShifts(grayData, width, height, timingMarks, warpScale) {
+  if (!Array.isArray(timingMarks) || timingMarks.length === 0) return null;
+  const shifts = [];
+  let matched = 0;
+  for (let i = 0; i < timingMarks.length; i++) {
+    const tm = timingMarks[i];
+    const xStart = Math.max(0, Math.round((tm.x + 0.4) * warpScale));
+    const xEnd = Math.min(width - 1, Math.round((tm.x + tm.w - 0.4) * warpScale));
+    const expectedY = tm.y * warpScale;
+    const maxDy = 11; // ±2.2mm tolerance
+    let bestY = expectedY;
+    let bestContrast = 0;
+    let bestLum = 255;
+
+    const stripLum = (yCenter, halfH) => {
+      let s = 0;
+      let c = 0;
+      const ya = Math.max(0, Math.round(yCenter - halfH));
+      const yb = Math.min(height - 1, Math.round(yCenter + halfH));
+      for (let py = ya; py <= yb; py++) {
+        const off = py * width;
+        for (let px = xStart; px <= xEnd; px++) {
+          s += grayData[off + px];
+          c++;
+        }
+      }
+      return c > 0 ? s / c : 255;
+    };
+
+    for (let dy = -maxDy; dy <= maxDy; dy++) {
+      const yc = expectedY + dy;
+      const core = stripLum(yc, 2);
+      const above = stripLum(yc - 7, 2);
+      const below = stripLum(yc + 7, 2);
+      const contrast = ((above + below) / 2) - core;
+      if (contrast > bestContrast) {
+        bestContrast = contrast;
+        bestLum = core;
+        bestY = yc;
+      }
+    }
+
+    if (bestLum < 130 && bestContrast >= 55) {
+      shifts.push(bestY - expectedY);
+      matched++;
+    } else {
+      shifts.push(null);
+    }
+  }
+  if (matched < Math.ceil(timingMarks.length * 0.6)) return null;
+  // Fill any single missed row with median of matched shifts
+  const valid = shifts.filter((v) => v !== null).sort((a, b) => a - b);
+  const med = valid[Math.floor(valid.length / 2)] || 0;
+  return shifts.map((v) => (v !== null ? v : med));
+}
+
+function playScanBeep() {
+  try {
+    if (navigator.vibrate) navigator.vibrate(75);
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 1046; // gentle high C6 beep
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.11);
+    osc.onended = () => { try { ctx.close(); } catch (_) {} };
+  } catch (_) { /* ignore autoplay restrictions */ }
+}
+
 function decideRowChoice(scores) {
   const sorted = [...scores].sort((a, b) => b.fill - a.fill);
   const top = sorted[0];
@@ -728,7 +864,7 @@ function drawWarpOverlay(canvas, layout, results, usedMidMarkers) {
     q.bubbles.forEach((b) => {
       const isPick = r && r.detected === b.choice;
       const px = b.cx * WARP_SCALE;
-      const py = b.cy * WARP_SCALE;
+      const py = (b.cy + (r && r.dyMm ? r.dyMm : 0)) * WARP_SCALE;
       const rad = b.r * WARP_SCALE * 0.92;
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
@@ -925,25 +1061,35 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
     ) / 4);
 
     const grayData = activeGray.data;
+    const sharpness = computeSharpnessScore(grayData, WARP_W, WARP_H);
+    if (silent && sharpness < 18) {
+      return null; // Reject blurry frame during auto-scan; wait for autofocus
+    }
+
     const layout = buildSheetLayout(state.mcCount);
-    const measureDarkness = (cxMm, cyMm, radiusPx) =>
-      measureBubbleFillFromGray(grayData, WARP_W, WARP_H, cxMm * WARP_SCALE, cyMm * WARP_SCALE, radiusPx, blackRef);
+    const rowShiftsPx = computeRowTimingShifts(grayData, WARP_W, WARP_H, layout.timingMarks, WARP_SCALE);
+    const measureDarkness = (cxMm, cyMm, radiusPx, microCenter = false) => {
+      const fn = microCenter ? measureBubbleFillCentered : measureBubbleFillFromGray;
+      return fn(grayData, WARP_W, WARP_H, cxMm * WARP_SCALE, cyMm * WARP_SCALE, radiusPx, blackRef);
+    };
 
     // Decode 6-bit seat ID strip using local ring background normalization
     let seatDecoded = 0;
     layout.seatBits.forEach((sb) => {
-      const ratio = measureDarkness(sb.cx, sb.cy, sb.size * WARP_SCALE * 0.45);
+      const ratio = measureDarkness(sb.cx, sb.cy, sb.size * WARP_SCALE * 0.45, false);
       seatDecoded = (seatDecoded << 1) | (ratio > 0.42 ? 1 : 0);
     });
 
-    // Measure every bubble row with row-relative decision & ambiguity detection
-    const results = layout.questions.map((q) => {
+    // Measure every bubble row with optional row-timing alignment & micro-centering
+    const results = layout.questions.map((q, idx) => {
+      const rowIdx = idx % layout.rowsPerCol;
+      const dyMm = rowShiftsPx ? (rowShiftsPx[rowIdx] || 0) / WARP_SCALE : 0;
       const scores = q.bubbles.map((b) => ({
         choice: b.choice,
-        fill: measureDarkness(b.cx, b.cy, b.r * WARP_SCALE)
+        fill: measureDarkness(b.cx, b.cy + dyMm, b.r * WARP_SCALE, true)
       }));
       const dec = decideRowChoice(scores);
-      return { qNo: q.qNo, ...dec, scores };
+      return { qNo: q.qNo, ...dec, scores, dyMm };
     });
 
     const warpCanvas = $('warp-canvas');
@@ -954,15 +1100,18 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
       seatNo: seatDecoded >= 1 && seatDecoded <= 63 ? seatDecoded : 0,
       results,
       writtenScore: 0,
-      quad
+      quad,
+      sharpness: Math.round(sharpness),
+      usedTimingMarks: Boolean(rowShiftsPx)
     };
     if (!silent) {
       state.lastScan = scanObj;
       renderScanResult();
       const ambigCount = results.filter((r) => r.ambiguous).length;
+      const modeTag = `${usedMidMarkers ? '6' : '4'} มุม${rowShiftsPx ? '+ขีดแถว' : ''}`;
       showToast(ambigCount > 0
-        ? `อ่านเสร็จแล้ว (${usedMidMarkers ? '6' : '4'} มุม) · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
-        : `อ่านกระดาษคำตอบชัดเจนครบทุกข้อ (${usedMidMarkers ? '6' : '4'} มุม)`);
+        ? `อ่านเสร็จแล้ว (${modeTag}) · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
+        : `อ่านกระดาษคำตอบชัดเจนครบทุกข้อ (${modeTag})`);
     }
     return scanObj;
   } catch (err) {
@@ -1224,7 +1373,8 @@ function bindEvents() {
               state.lastScan = { seatNo: merged.seatNo, results: merged.results, writtenScore: 0 };
               renderScanResult();
               const ambig = merged.results.filter((r) => r.ambiguous).length;
-              showToast(ambig > 0
+              playScanBeep();
+              showToast(ambig
                 ? `โหวต 3 เฟรมสำเร็จ · พบ ${ambig} ข้อที่ต้องตรวจซ้ำ`
                 : 'โหวต 3 เฟรมชัดเจนครบทุกข้อ ✓');
               stopAutoScan();
