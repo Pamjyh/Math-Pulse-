@@ -70,10 +70,12 @@ function buildSheetLayout(mcCount) {
     questions.push({ qNo: i + 1, labelX: xBase + 4.5, y, bubbles });
   }
 
-  // Row timing marks along the right edge (x=116.5..119.7mm, zero overlap with 1/2/3-col bubbles!)
+  // Row timing marks along right margin (x=112.2..115.4mm):
+  // - >1.1mm clear of 3-col rightmost bubbles (111.05mm)
+  // - >2.3mm clear of right mid-side marker (starts at 117.7mm)
   const timingMarks = Array.from({ length: rowsPerCol }, (_, r) => ({
     row: r,
-    x: 116.4,
+    x: 112.2,
     y: gridTop + r * rowStep + rowStep / 2,
     w: 3.2,
     h: 1.5
@@ -1063,7 +1065,7 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
     const grayData = activeGray.data;
     const sharpness = computeSharpnessScore(grayData, WARP_W, WARP_H);
     if (silent && sharpness < 18) {
-      return null; // Reject blurry frame during auto-scan; wait for autofocus
+      return { skipped: 'blur', sharpness: Math.round(sharpness) }; // Reject blurry frame; wait for autofocus
     }
 
     const layout = buildSheetLayout(state.mcCount);
@@ -1358,7 +1360,9 @@ function bindEvents() {
           canvas.height = video.videoHeight;
           canvas.getContext('2d').drawImage(video, 0, 0);
           const frame = processImageCanvas(canvas, { silent: true });
-          if (frame) {
+          if (frame && frame.skipped === 'blur') {
+            btn.textContent = `ภาพเบลอ รอโฟกัส (${autoScan.frames.length}/3)`;
+          } else if (frame) {
             // Require camera steadiness across consecutive frames (reject motion-blurred jumps)
             const prev = autoScan.frames[autoScan.frames.length - 1];
             const isSteady = !prev || (
