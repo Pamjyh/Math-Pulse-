@@ -6,6 +6,7 @@ import { apiCall, clearCacheByPrefix } from './api.js?v=5.1';
 import { downloadCsv } from './csv-utils.js?v=2.4';
 import { saveStudentTrail, deleteStudentTrail, getStudentTrail } from './grading-trail.js?v=5.11';
 import { escapeHtml, showToast } from './dom-utils.js?v=5.9';
+import { normalizeWrittenItems, normalizeDriveUrl } from './rapid-grader.js?v=5.14';
 
 const CHOICES = ['ก', 'ข', 'ค', 'ง'];
 const HANDOFF_KEY = 'mf_scan_handoff_v1';
@@ -87,10 +88,8 @@ function loadInitialState() {
   const cfg = (handoff && handoff.answer_cfg) || {};
   const exam = (handoff && handoff.exam) || null;
   const students = (handoff && Array.isArray(handoff.students)) ? handoff.students : [];
-  const writtenItems = sanitizeWrittenItems(cfg.written_items);
-  const driveUrl = (typeof cfg.drive_url === 'string' && /^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/i.test(cfg.drive_url.trim()))
-    ? cfg.drive_url.trim().slice(0, 500)
-    : '';
+  const writtenItems = normalizeWrittenItems(cfg.written_items) || [];
+  const driveUrl = normalizeDriveUrl(cfg.drive_url);
 
   return {
     exam,
@@ -111,22 +110,6 @@ function loadInitialState() {
     stream: null,
     lastScan: null
   };
-}
-
-function sanitizeWrittenItems(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (let i = 0; i < raw.length && out.length < 15; i++) {
-    const v = raw[i];
-    if (!v || typeof v !== 'object' || typeof v.text !== 'string' || !v.text.trim()) continue;
-    out.push({
-      num: Math.max(1, Math.min(99, Math.round(Number(v.num) || (out.length + 1)))),
-      text: v.text.trim().slice(0, 400),
-      pts: Math.max(0, Math.min(50, Number(v.pts) || 0)),
-      lines: Math.max(1, Math.min(12, Math.round(Number(v.lines) || 3)))
-    });
-  }
-  return out;
 }
 
 function formatWrittenText(text) {
@@ -278,11 +261,15 @@ function renderPrintPreview() {
   for (let i = 0; i < list.length; i += 2) {
     const left = list[i] || null;
     const right = list[i + 1] !== undefined ? list[i + 1] : null;
+    const isRosterOddBlank = state.printMode === 'roster' && state.students.length > 0 && right === null;
+    const frontRightHtml = isRosterOddBlank
+      ? '<div class="a5-written-blank" aria-hidden="true"></div>'
+      : `<div class="a5-card">${renderA5CardSvg(right)}</div>`;
     // Front A: OMR [ left | right ]
     sheetsHtml.push(`
       <div class="a4-sheet">
         <div class="a5-card">${renderA5CardSvg(left)}</div>
-        <div class="a5-card">${renderA5CardSvg(right)}</div>
+        ${frontRightHtml}
         <div class="a4-cut-line"></div>
       </div>
     `);
@@ -304,11 +291,19 @@ function renderPrintPreview() {
       guideBanner.classList.remove('hidden');
       guideBanner.innerHTML = '<strong>ยังไม่มีโจทย์ข้อเขียน (<code>written_items</code>):</strong> วาง JSON ที่มี <code>written_items</code> ในปุ่ม “วาง JSON เฉลย” เพื่อพิมพ์ด้านหลัง A5';
     } else if (isDuplex) {
-      const overflown = Array.from(wrap.querySelectorAll('.a5-written-inner')).some((el) => el.scrollHeight > el.clientHeight + 2);
-      guideBanner.classList.remove('hidden');
-      guideBanner.innerHTML = overflown
-        ? '<strong>⚠️ โจทย์ข้อเขียนยาวเกินความสูงกระดาษ A5:</strong> ด้านล่างบางข้ออาจถูกตัด กรุณาลดจำนวนบรรทัด (<code>lines</code>) หรือย่อข้อความใน <code>written_items</code>'
-        : '<strong>วิธีพิมพ์หน้า-หลัง A5:</strong> ตั้งค่า <strong>Two-sided = Flip on Short Edge (พลิกตามขอบสั้น)</strong> · Scale <strong>100%</strong> ระบบสลับซ้าย–ขวาให้ตรงชื่อนักเรียนแล้วครับ';
+      const updateOverflowBanner = () => {
+        const overflown = Array.from(wrap.querySelectorAll('.a5-written-inner')).some((el) => el.scrollHeight > el.clientHeight + 2);
+        guideBanner.classList.remove('hidden');
+        guideBanner.innerHTML = overflown
+          ? '<strong>⚠️ โจทย์ข้อเขียนยาวเกินความสูงกระดาษ A5:</strong> ด้านล่างบางข้ออาจถูกตัด กรุณาลดจำนวนบรรทัด (<code>lines</code>) หรือย่อข้อความใน <code>written_items</code>'
+          : '<strong>วิธีพิมพ์หน้า-หลัง A5:</strong> ตั้งค่า <strong>Two-sided = Flip on Short Edge (พลิกตามขอบสั้น)</strong> · Scale <strong>100%</strong> ระบบสลับซ้าย–ขวาให้ตรงชื่อนักเรียนแล้วครับ';
+      };
+      updateOverflowBanner();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          if (state.duplexMode === 'duplex' && state.writtenItems.length > 0) updateOverflowBanner();
+        });
+      }
     } else {
       guideBanner.classList.add('hidden');
       guideBanner.textContent = '';
@@ -814,15 +809,30 @@ function bindEvents() {
         state.retestTemplates = parsed.retest_templates;
       }
       if (Array.isArray(parsed.written_items)) {
-        state.writtenItems = sanitizeWrittenItems(parsed.written_items);
+        state.writtenItems = normalizeWrittenItems(parsed.written_items) || [];
         if (state.writtenItems.length > 0 && $('cfg-duplex-back')) {
           state.duplexMode = 'duplex';
           $('cfg-duplex-back').value = 'duplex';
         }
       }
-      if (typeof parsed.drive_url === 'string' && /^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/i.test(parsed.drive_url.trim())) {
-        state.driveUrl = parsed.drive_url.trim().slice(0, 500);
-      }
+      const nextDrive = normalizeDriveUrl(parsed.drive_url);
+      if (nextDrive) state.driveUrl = nextDrive;
+      // Persist imported config in handoff so a page refresh does not lose it
+      try {
+        const prev = JSON.parse(localStorage.getItem(HANDOFF_KEY) || '{}');
+        localStorage.setItem(HANDOFF_KEY, JSON.stringify({
+          ...prev,
+          answer_cfg: {
+            mc_count: state.mcCount,
+            points_per_q: state.pointsPerQ,
+            written_max: state.writtenMax,
+            answer_key: getNormalizedKey(),
+            ...(state.retestTemplates ? { retest_templates: state.retestTemplates } : {}),
+            ...(state.writtenItems.length > 0 ? { written_items: state.writtenItems } : {}),
+            ...(state.driveUrl ? { drive_url: state.driveUrl } : {})
+          }
+        }));
+      } catch (_) { /* ignore quota */ }
       renderPrintPreview();
       renderKeySummary();
       showToast(`นำเข้า JSON แล้ว${state.writtenItems.length > 0 ? ` (ข้อเขียนหลัง A5: ${state.writtenItems.length} ข้อ)` : ''}`);

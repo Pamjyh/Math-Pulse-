@@ -354,6 +354,9 @@
     padding: 10mm 11mm 9mm !important;
     overflow: hidden !important;
   }
+  .a4-sheet-back .a4-cut-line {
+    display: none !important;
+  }
   .a5-svg {
     width: 148.5mm !important;
     height: 209mm !important;
