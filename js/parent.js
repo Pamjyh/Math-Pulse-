@@ -198,11 +198,56 @@ function init() {
       }
     });
 
+    on('parent-load-history-btn', 'click', async () => {
+      const mount = $('parent-history-mount');
+      const pin = ($('parent-pin-input')?.value || '').trim();
+      if (!pState.studentCode || !pin) {
+        if (mount) mount.innerHTML = `<div class="muted" style="font-size:0.85rem;">กรุณากรอกรหัส PIN ผู้ปกครอง 4 หลักครับ</div>`;
+        return;
+      }
+      const btn = $('parent-load-history-btn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังโหลด…';
+      try {
+        const res = await apiCall('parent_term_history', { student_code: pState.studentCode, parent_pin: pin }, { requireAuth: false });
+        if (!res || !res.ok) {
+          if (mount) mount.innerHTML = `<div class="alert alert-error">${escapeHtml((res && res.error) || 'ไม่สามารถเปิดข้อมูลได้')}</div>`;
+          return;
+        }
+        const rows = Array.isArray(res.history) ? res.history : [];
+        if (rows.length === 0) {
+          mount.innerHTML = `<div class="muted" style="font-size:0.85rem;">คุณครูยังไม่ได้บันทึกสรุปปลายเทอมในระบบครับ</div>`;
+          return;
+        }
+        mount.innerHTML = rows.map((h) => `
+          <div style="padding:10px 12px; border:1px solid var(--color-border); border-radius:10px; margin-bottom:8px; background:var(--color-surface-subtle);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <strong>${escapeHtml(h.term_name)} (ป.${escapeHtml(h.grade_level)})</strong>
+              <span class="cnt-pill ${h.work_done_pct >= 80 ? 'st-done' : (h.work_done_pct >= 50 ? 'st-inc' : 'st-miss')} tabular">ส่งงาน ${escapeHtml(h.work_done_pct)}%</span>
+            </div>
+            <div style="font-size:0.84rem; color:#334155; display:flex; flex-direction:column; gap:3px;">
+              <div>• งานที่เช็ก ${h.work_total} ชิ้น (ทำเรียบร้อย ${h.work_done} · ทำบ้าง ${h.work_partial} · ไม่ได้ทำ ${h.work_missed})</div>
+              <div>• สอบทั้งหมด ${h.exams_total} บท · ผ่านรอบแรก ${h.first_pass_count} บท · ผ่านหลังตามแก้รวม <strong>${h.final_pass_count}/${h.exams_total} บท</strong></div>
+              ${h.strong_strand ? `<div style="color:#065F46;">• เรื่องที่ทำได้ดี: <strong>${escapeHtml(h.strong_strand)}</strong></div>` : ''}
+              ${h.review_strand ? `<div style="color:#92400E;">• แนะนำทวนเพิ่ม: <strong>${escapeHtml(h.review_strand)}</strong></div>` : ''}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        if (mount) mount.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message || err)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ดูสรุปปลายเทอม';
+      }
+    });
+
     on('parent-logout-btn', 'click', () => {
       localStorage.removeItem(STORAGE_KEY);
       pState.studentCode = '';
       pState.currentReport = null;
       $('parent-code-input').value = '';
+      if ($('parent-pin-input')) $('parent-pin-input').value = '';
+      if ($('parent-history-mount')) $('parent-history-mount').innerHTML = '';
       $('parent-report-view').classList.add('hidden');
       $('parent-login-view').classList.remove('hidden');
       showError('');

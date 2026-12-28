@@ -264,6 +264,18 @@
 
             <div class="card">
               <div class="card-header">
+                <h2 class="card-title">เลื่อนชั้นนักเรียน (สิ้นปีการศึกษา)</h2>
+              </div>
+              <p class="muted" style="margin:0 0 10px; font-size:0.8125rem;">ป.4 → ป.5 · ป.5 → ป.6 · ป.6 → จบการศึกษา (ผู้ปกครองยังดูสรุปเทอมสุดท้ายได้) · ป้องกันกดเบิ้ลด้วยรหัสปี พ.ศ. และย้อนกลับได้</p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <input id="promote-year-input" type="number" inputmode="numeric" min="2569" max="2599" value="2570" class="form-input tabular" style="width:110px;" aria-label="ปีการศึกษาใหม่" />
+                <button type="button" id="promote-students-btn" class="btn btn-primary btn-sm">เลื่อนชั้นขึ้นปีใหม่</button>
+                <button type="button" id="undo-promote-btn" class="btn btn-secondary btn-sm">ย้อนกลับ (Undo)</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
                 <h2 class="card-title">ห้องเรียนที่เปิดใช้งาน</h2>
                 <span class="muted">แตะเพื่อสลับเปิดหรือปิดห้องเรียน</span>
               </div>
@@ -487,6 +499,6 @@
   </div>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/teacher.js?v=5.21"></script>
+  <script type="module" src="js/teacher.js?v=5.22"></script>
 </body>
 </html>

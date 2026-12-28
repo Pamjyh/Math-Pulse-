@@ -593,8 +593,9 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
             <button type="button" class="subtab-btn ${rep.periodMode === 'month' ? 'active' : ''}" data-period-mode="month">ราย 1 เดือน</button>
             <button type="button" class="subtab-btn ${rep.periodMode === 'term' ? 'active' : ''}" data-period-mode="term">สะสมทั้งเทอม</button>
           </div>
-          <span class="muted tabular" style="font-size:0.875rem; font-weight:600;">
-            ${escapeHtml(rep.periodMeta.label)} · ${rep.periodMeta.workTitles.length} ชิ้นงาน
+          <span class="muted tabular" style="font-size:0.875rem; font-weight:600; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <span>${escapeHtml(rep.periodMeta.label)} · ${rep.periodMeta.workTitles.length} ชิ้นงาน</span>
+            ${rep.periodMode === 'term' ? `<button type="button" id="rep-save-snapshot-btn" class="btn btn-primary btn-sm">บันทึกสรุปปลายเทอม (Snapshot)</button>` : ''}
           </span>
         </div>
 
@@ -683,6 +684,27 @@ export function createReportsController({ state, $, on, escapeHtml, localTodayIs
       rep.monthSubMode = e.target.value;
       computePeriodReport();
       renderReportsBody();
+    });
+    on('rep-save-snapshot-btn', 'click', async () => {
+      const btn = $('rep-save-snapshot-btn');
+      if (!btn || !state.activeTerm) return;
+      const ok = window.confirm(`บันทึกสรุปปลายเทอม "${state.activeTerm.name}" ลงฐานข้อมูลใช่หรือไม่?\n(กดอัปเดตซ้ำได้ตลอดก่อนเปิดเทอมใหม่ เมื่อมีเด็กมาตามส่งงาน/สอบซ่อมเพิ่ม)`);
+      if (!ok) return;
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก…';
+      try {
+        const res = await apiCall('save_term_snapshots', { term_id: state.activeTerm.id });
+        if (res && res.ok) {
+          showToast(`บันทึกสรุปปลายเทอม ${res.total} คนแล้ว (ใหม่ ${res.inserted_count} · อัปเดต ${res.updated_count})`);
+        } else {
+          showToast((res && res.error) || 'บันทึกสรุปปลายเทอมไม่สำเร็จ');
+        }
+      } catch (err) {
+        showToast(`บันทึกสรุปปลายเทอมไม่สำเร็จ: ${err.message || err}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกสรุปปลายเทอม (Snapshot)';
+      }
     });
     on('rep-month-select', 'change', (e) => {
       rep.selectedMonth = e.target.value;

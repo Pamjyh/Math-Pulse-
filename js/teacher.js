@@ -7,7 +7,7 @@ import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as ge
 import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
 import { createDailyController } from './daily.js?v=5.21';
 import { createExamsController } from './exams.js?v=5.21';
-import { createReportsController } from './reports.js?v=5.9';
+import { createReportsController } from './reports.js?v=5.22';
 
 const state = {
   activeTerm: null,
@@ -676,6 +676,57 @@ function init() {
         backupBtn.textContent = 'ดาวน์โหลด JSON สำรอง';
       }
     });
+    const promoteBtn = $('promote-students-btn');
+    if (promoteBtn) promoteBtn.addEventListener('click', async () => {
+      const targetYear = String($('promote-year-input')?.value || '').trim();
+      if (!/^25\d{2}$/.test(targetYear)) return showToast('กรุณาระบุปีการศึกษาใหม่เป็น พ.ศ. 4 หลัก');
+      const ok = await confirmAction(
+        `เลื่อนชั้นขึ้นปีการศึกษา ${targetYear}?`,
+        'แนะนำให้กด "บันทึกสรุปปลายเทอม (Snapshot)" และ "ดาวน์โหลด JSON สำรอง" ก่อนเสมอ · ระบบกันกดเบิ้ลให้อัตโนมัติ และสามารถกด "ย้อนกลับ (Undo)" ได้หากผิดพลาด'
+      );
+      if (!ok) return;
+      promoteBtn.disabled = true;
+      promoteBtn.textContent = 'กำลังเลื่อนชั้น…';
+      try {
+        const res = await apiCall('promote_students', { target_year: targetYear });
+        if (res && res.ok) {
+          clearAppCache();
+          showToast(`เลื่อนชั้นปี ${targetYear} สำเร็จ: เลื่อน ${res.promoted_count} คน · จบ ป.6 ${res.graduated_count} คน${res.skipped_already_promoted ? ` · ข้ามที่เลื่อนแล้ว ${res.skipped_already_promoted} คน` : ''}`);
+          await loadBootstrap(true);
+        } else {
+          showToast((res && res.error) || 'เลื่อนชั้นไม่สำเร็จ');
+        }
+      } catch (err) {
+        showToast(`เลื่อนชั้นไม่สำเร็จ: ${err.message || err}`);
+      } finally {
+        promoteBtn.disabled = false;
+        promoteBtn.textContent = 'เลื่อนชั้นขึ้นปีใหม่';
+      }
+    });
+
+    const undoPromoteBtn = $('undo-promote-btn');
+    if (undoPromoteBtn) undoPromoteBtn.addEventListener('click', async () => {
+      const targetYear = String($('promote-year-input')?.value || '').trim();
+      if (!/^25\d{2}$/.test(targetYear)) return showToast('กรุณาระบุปีการศึกษาที่ต้องการย้อนกลับ');
+      const ok = await confirmAction(`ย้อนกลับการเลื่อนชั้นปี ${targetYear}?`, 'ระบบจะคืนห้องเรียนและเลขที่เดิมของนักเรียนที่ถูกเลื่อนในปีนี้');
+      if (!ok) return;
+      undoPromoteBtn.disabled = true;
+      try {
+        const res = await apiCall('undo_last_promotion', { target_year: targetYear });
+        if (res && res.ok) {
+          clearAppCache();
+          showToast(`ย้อนกลับการเลื่อนชั้นปี ${targetYear} สำเร็จ ${res.restored_count} คน`);
+          await loadBootstrap(true);
+        } else {
+          showToast((res && res.error) || 'ไม่พบรายการให้ย้อนกลับ');
+        }
+      } catch (err) {
+        showToast(`ย้อนกลับไม่สำเร็จ: ${err.message || err}`);
+      } finally {
+        undoPromoteBtn.disabled = false;
+      }
+    });
+
     window.addEventListener('mf:sync-error', (e) => {
       showToast(`ซิงก์ข้อมูลไม่สำเร็จ: ${(e && e.detail) || 'กรุณาตรวจสอบอินเทอร์เน็ต'}`);
     });

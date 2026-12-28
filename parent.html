@@ -80,9 +80,19 @@
         <h2 class="card-title" style="margin-bottom:10px;">ผลการสอบและการแก้ข้อสอบ</h2>
         <div id="parent-exams-list"></div>
       </div>
+
+      <div class="card" id="parent-history-card">
+        <h2 class="card-title" style="margin-bottom:6px;">สรุปปลายเทอม & พัฒนาการสะสมข้ามปี</h2>
+        <p class="muted" style="margin:0 0 10px; font-size:0.8125rem;">กรอกรหัส PIN ผู้ปกครอง 4 หลัก (ขอได้จากคุณครู) เพื่อดูประวัติสรุปแต่ละเทอมแบบเป็นส่วนตัว</p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input id="parent-pin-input" type="password" inputmode="numeric" maxlength="4" class="form-input tabular" placeholder="PIN 4 หลัก" style="width:140px;" autocomplete="off" />
+          <button id="parent-load-history-btn" type="button" class="btn btn-secondary btn-sm">ดูสรุปปลายเทอม</button>
+        </div>
+        <div id="parent-history-mount" style="margin-top:12px;"></div>
+      </div>
     </main>
   </div>
 
-  <script type="module" src="js/parent.js?v=5.9"></script>
+  <script type="module" src="js/parent.js?v=5.22"></script>
 </body>
 </html>
