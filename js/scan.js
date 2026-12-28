@@ -87,6 +87,10 @@ function loadInitialState() {
   const cfg = (handoff && handoff.answer_cfg) || {};
   const exam = (handoff && handoff.exam) || null;
   const students = (handoff && Array.isArray(handoff.students)) ? handoff.students : [];
+  const writtenItems = sanitizeWrittenItems(cfg.written_items);
+  const driveUrl = (typeof cfg.drive_url === 'string' && /^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/i.test(cfg.drive_url.trim()))
+    ? cfg.drive_url.trim().slice(0, 500)
+    : '';
 
   return {
     exam,
@@ -96,6 +100,10 @@ function loadInitialState() {
     pointsPerQ: Math.max(0.25, Number(cfg.points_per_q) || 1),
     writtenMax: Math.max(0, Number(cfg.written_max) || 5),
     answerKey: Array.isArray(cfg.answer_key) ? cfg.answer_key : [],
+    retestTemplates: (cfg.retest_templates && typeof cfg.retest_templates === 'object' && !Array.isArray(cfg.retest_templates)) ? cfg.retest_templates : null,
+    writtenItems,
+    driveUrl,
+    duplexMode: writtenItems.length > 0 ? 'duplex' : 'single',
     printMode: students.length > 0 ? 'roster' : 'blank',
     students,
     batch,
@@ -103,6 +111,63 @@ function loadInitialState() {
     stream: null,
     lastScan: null
   };
+}
+
+function sanitizeWrittenItems(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 15; i++) {
+    const v = raw[i];
+    if (!v || typeof v !== 'object' || typeof v.text !== 'string' || !v.text.trim()) continue;
+    out.push({
+      num: Math.max(1, Math.min(99, Math.round(Number(v.num) || (out.length + 1)))),
+      text: v.text.trim().slice(0, 400),
+      pts: Math.max(0, Math.min(50, Number(v.pts) || 0)),
+      lines: Math.max(1, Math.min(12, Math.round(Number(v.lines) || 3)))
+    });
+  }
+  return out;
+}
+
+function formatWrittenText(text) {
+  // Escape HTML first so math symbols like <, >, & never break markup or introduce XSS
+  const escaped = escapeHtml(String(text || ''));
+  return escaped.replace(/\[\[([0-9.a-zA-Zก-๙+\- ]+)\/([0-9.a-zA-Zก-๙+\- ]+)\]\]/g, (_, num, den) =>
+    `<span class="a5-frac"><span class="a5-frac-num">${num.trim()}</span><span class="a5-frac-den">${den.trim()}</span></span>`
+  );
+}
+
+function renderWrittenCardHtml(student = null) {
+  if (!student && state.printMode === 'roster' && state.students.length > 0) {
+    return '<div class="a5-written-blank" aria-hidden="true"></div>';
+  }
+  const seatText = student ? `เลขที่ ${escapeHtml(student.seat_no)}` : 'เลขที่ .......';
+  const nameText = student ? escapeHtml(`${student.full_name} (${student.nickname})`) : '................................';
+  const itemsHtml = state.writtenItems.map((it) => {
+    const lineDivs = Array.from({ length: it.lines }, () => '<div class="a5-w-line"></div>').join('');
+    const ptsBadge = it.pts > 0 ? ` <span class="a5-w-pts">(${escapeHtml(it.pts)} คะแนน)</span>` : '';
+    return `
+      <div class="a5-w-item">
+        <div class="a5-w-prompt"><strong>${escapeHtml(it.num)}.</strong> ${formatWrittenText(it.text)}${ptsBadge}</div>
+        ${lineDivs}
+      </div>
+    `;
+  }).join('');
+  return `
+    <div class="a5-written-card">
+      <div class="a5-written-inner">
+        <div class="a5-w-header">
+          <div>
+            <div class="a5-w-title">ตอนที่ 2 ข้อเขียน — ${escapeHtml(state.title.slice(0, 28))}</div>
+            <div class="a5-w-meta" style="text-align:left;">ห้อง ${escapeHtml(state.roomName)} · ${nameText}</div>
+          </div>
+          <div class="a5-w-meta"><strong>${seatText}</strong><br/>เต็ม ${escapeHtml(state.writtenMax)} คะแนน</div>
+        </div>
+        ${itemsHtml}
+      </div>
+      <div class="a5-w-footer">ด้านหลังกระดาษคำตอบ A5 · เขียนคำตอบและวิธีทำให้ชัดเจน</div>
+    </div>
+  `;
 }
 
 const state = loadInitialState();
@@ -193,22 +258,27 @@ function renderA5CardSvg(student = null) {
 function renderPrintPreview() {
   const wrap = $('print-preview-wrap');
   const rosterInfo = $('roster-info');
+  const guideBanner = $('duplex-guide-banner');
   if (!wrap) return;
 
   const list = (state.printMode === 'roster' && state.students.length > 0)
     ? state.students
     : [null, null];
 
+  const isDuplex = state.duplexMode === 'duplex' && state.writtenItems.length > 0;
+  const frontSheetCount = Math.ceil(list.length / 2);
+
   if (rosterInfo) {
     rosterInfo.textContent = state.students.length > 0
-      ? `เชื่อมรายชื่อจาก MathFlow แล้ว ${state.students.length} คน (ห้อง ${state.roomName}) — พิมพ์แบบรายชื่อจะได้ ${Math.ceil(list.length / 2)} แผ่น A4`
-      : 'ยังไม่มีรายชื่อที่ส่งมาจากหน้าสอบ — เปิดจากปุ่ม "สแกน A5 / กระดาษคำตอบ" ในแท็บสอบ/แก้ เพื่อดึงรายชื่อและเฉลยมาอัตโนมัติ';
+      ? `เชื่อมรายชื่อจาก MathFlow แล้ว ${state.students.length} คน (ห้อง ${state.roomName}) — ${isDuplex ? `พิมพ์หน้า-หลัง ${frontSheetCount} แผ่น A4 (${frontSheetCount * 2} หน้า: สลับซ้าย–ขวาอัตโนมัติ)` : `พิมพ์หน้าเดียว ${frontSheetCount} แผ่น A4`}`
+      : 'ยังไม่มีรายชื่อที่ส่งมาจากหน้าสอบ — เปิดจากปุ่ม "สแกน A5" ในแท็บสอบ/แก้ เพื่อดึงรายชื่อและเฉลยมาอัตโนมัติ';
   }
 
   const sheetsHtml = [];
   for (let i = 0; i < list.length; i += 2) {
     const left = list[i] || null;
     const right = list[i + 1] !== undefined ? list[i + 1] : null;
+    // Front A: OMR [ left | right ]
     sheetsHtml.push(`
       <div class="a4-sheet">
         <div class="a5-card">${renderA5CardSvg(left)}</div>
@@ -216,8 +286,34 @@ function renderPrintPreview() {
         <div class="a4-cut-line"></div>
       </div>
     `);
+    // Back B: Written [ right | left ] so Flip-on-Short-Edge aligns with same student after cutting
+    if (isDuplex) {
+      sheetsHtml.push(`
+        <div class="a4-sheet a4-sheet-back">
+          ${renderWrittenCardHtml(right)}
+          ${renderWrittenCardHtml(left)}
+          <div class="a4-cut-line"></div>
+        </div>
+      `);
+    }
   }
   wrap.innerHTML = sheetsHtml.join('');
+
+  if (guideBanner) {
+    if (state.duplexMode === 'duplex' && state.writtenItems.length === 0) {
+      guideBanner.classList.remove('hidden');
+      guideBanner.innerHTML = '<strong>ยังไม่มีโจทย์ข้อเขียน (<code>written_items</code>):</strong> วาง JSON ที่มี <code>written_items</code> ในปุ่ม “วาง JSON เฉลย” เพื่อพิมพ์ด้านหลัง A5';
+    } else if (isDuplex) {
+      const overflown = Array.from(wrap.querySelectorAll('.a5-written-inner')).some((el) => el.scrollHeight > el.clientHeight + 2);
+      guideBanner.classList.remove('hidden');
+      guideBanner.innerHTML = overflown
+        ? '<strong>⚠️ โจทย์ข้อเขียนยาวเกินความสูงกระดาษ A5:</strong> ด้านล่างบางข้ออาจถูกตัด กรุณาลดจำนวนบรรทัด (<code>lines</code>) หรือย่อข้อความใน <code>written_items</code>'
+        : '<strong>วิธีพิมพ์หน้า-หลัง A5:</strong> ตั้งค่า <strong>Two-sided = Flip on Short Edge (พลิกตามขอบสั้น)</strong> · Scale <strong>100%</strong> ระบบสลับซ้าย–ขวาให้ตรงชื่อนักเรียนแล้วครับ';
+    } else {
+      guideBanner.classList.add('hidden');
+      guideBanner.textContent = '';
+    }
+  }
 }
 
 function renderKeySummary() {
@@ -657,11 +753,13 @@ function bindEvents() {
     state.pointsPerQ = Math.max(0.25, Number($('cfg-pts-q').value) || 1);
     state.writtenMax = Math.max(0, Number($('cfg-written-max').value) || 0);
     state.printMode = $('cfg-print-mode').value;
+    if ($('cfg-duplex-back')) state.duplexMode = $('cfg-duplex-back').value;
     renderPrintPreview();
     renderKeySummary();
   };
-  ['cfg-title', 'cfg-room', 'cfg-mc-count', 'cfg-pts-q', 'cfg-written-max', 'cfg-print-mode'].forEach((id) => {
-    $(id).addEventListener('change', syncCfg);
+  ['cfg-title', 'cfg-room', 'cfg-mc-count', 'cfg-pts-q', 'cfg-written-max', 'cfg-print-mode', 'cfg-duplex-back'].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener('change', syncCfg);
   });
 
   $('print-a5-btn').addEventListener('click', () => window.print());
@@ -680,13 +778,17 @@ function bindEvents() {
   }
 
   $('copy-json-btn').addEventListener('click', async () => {
-    const payload = JSON.stringify({
+    const obj = {
       title: state.title,
       mc_count: state.mcCount,
       points_per_q: state.pointsPerQ,
       written_max: state.writtenMax,
       answer_key: getNormalizedKey()
-    }, null, 2);
+    };
+    if (state.retestTemplates) obj.retest_templates = state.retestTemplates;
+    if (state.writtenItems.length > 0) obj.written_items = state.writtenItems;
+    if (state.driveUrl) obj.drive_url = state.driveUrl;
+    const payload = JSON.stringify(obj, null, 2);
     try {
       await navigator.clipboard.writeText(payload);
       showToast('คัดลอก JSON โครงสร้างข้อสอบแล้ว');
@@ -700,14 +802,30 @@ function bindEvents() {
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw);
+      if (JSON.stringify(parsed).length > 40000) {
+        return showToast('JSON ใหญ่เกิน 40,000 ตัวอักษร กรุณาย่อข้อความก่อนนำเข้า');
+      }
       if (parsed.title) { state.title = parsed.title; $('cfg-title').value = state.title; }
       if (parsed.mc_count) { state.mcCount = Math.max(5, Math.min(50, Number(parsed.mc_count))); $('cfg-mc-count').value = String(state.mcCount); }
       if (parsed.points_per_q) { state.pointsPerQ = Number(parsed.points_per_q); $('cfg-pts-q').value = String(state.pointsPerQ); }
       if (parsed.written_max !== undefined) { state.writtenMax = Math.max(0, Number(parsed.written_max)); $('cfg-written-max').value = String(state.writtenMax); }
       if (Array.isArray(parsed.answer_key)) state.answerKey = parsed.answer_key;
+      if (parsed.retest_templates && typeof parsed.retest_templates === 'object' && !Array.isArray(parsed.retest_templates)) {
+        state.retestTemplates = parsed.retest_templates;
+      }
+      if (Array.isArray(parsed.written_items)) {
+        state.writtenItems = sanitizeWrittenItems(parsed.written_items);
+        if (state.writtenItems.length > 0 && $('cfg-duplex-back')) {
+          state.duplexMode = 'duplex';
+          $('cfg-duplex-back').value = 'duplex';
+        }
+      }
+      if (typeof parsed.drive_url === 'string' && /^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/i.test(parsed.drive_url.trim())) {
+        state.driveUrl = parsed.drive_url.trim().slice(0, 500);
+      }
       renderPrintPreview();
       renderKeySummary();
-      showToast('นำเข้า JSON เฉลยเรียบร้อยแล้ว');
+      showToast(`นำเข้า JSON แล้ว${state.writtenItems.length > 0 ? ` (ข้อเขียนหลัง A5: ${state.writtenItems.length} ข้อ)` : ''}`);
     } catch (_) {
       showToast('รูปแบบ JSON ไม่ถูกต้อง');
     }
@@ -871,6 +989,7 @@ $('cfg-mc-count').value = String(state.mcCount);
 $('cfg-pts-q').value = String(state.pointsPerQ);
 $('cfg-written-max').value = String(state.writtenMax);
 $('cfg-print-mode').value = state.printMode;
+if ($('cfg-duplex-back')) $('cfg-duplex-back').value = state.duplexMode;
 renderPrintPreview();
 renderKeySummary();
 renderBatchTable();

@@ -200,6 +200,111 @@
   display: block;
 }
 
+/* ===== A5 Duplex Back Page (Written Items, Safe Print Margin) ===== */
+.a5-written-card {
+  width: 148.5mm;
+  height: 210mm;
+  flex: 0 0 148.5mm;
+  box-sizing: border-box;
+  padding: 10mm 11mm 9mm;
+  background: #FFFFFF;
+  color: #111827;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Anuphan', sans-serif;
+}
+
+.a5-written-blank {
+  width: 148.5mm;
+  height: 210mm;
+  flex: 0 0 148.5mm;
+  background: #FFFFFF;
+}
+
+.a5-written-inner {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2mm;
+}
+
+.a5-w-header {
+  border-bottom: 0.45mm solid #111827;
+  padding-bottom: 1.6mm;
+  margin-bottom: 1mm;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 4mm;
+}
+
+.a5-w-title {
+  font-size: 3.6mm;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.a5-w-meta {
+  font-size: 2.7mm;
+  color: #374151;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.a5-w-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8mm;
+}
+
+.a5-w-prompt {
+  font-size: 3.1mm;
+  line-height: 1.42;
+}
+
+.a5-w-pts {
+  font-size: 2.6mm;
+  color: #4B5563;
+  font-weight: 500;
+}
+
+.a5-w-line {
+  height: 6.2mm;
+  border-bottom: 0.25mm dotted #6B7280;
+  box-sizing: border-box;
+}
+
+.a5-w-footer {
+  margin-top: auto;
+  padding-top: 1.5mm;
+  font-size: 2.3mm;
+  color: #6B7280;
+  text-align: center;
+  border-top: 0.2mm solid #E5E7EB;
+}
+
+.a5-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1;
+  margin: 0 0.6mm;
+  font-size: 0.88em;
+}
+
+.a5-frac-num {
+  border-bottom: 0.28mm solid currentColor;
+  padding: 0 0.8mm 0.25mm;
+}
+
+.a5-frac-den {
+  padding: 0.25mm 0.8mm 0;
+}
+
 @media print {
   * {
     -webkit-print-color-adjust: exact !important;
@@ -233,12 +338,21 @@
     break-inside: avoid !important;
     overflow: hidden !important;
   }
-  .a5-card {
+  .a5-card,
+  .a5-written-card,
+  .a5-written-blank {
     width: 148.5mm !important;
     height: 209mm !important;
     flex: 0 0 148.5mm !important;
     margin: 0 !important;
+  }
+  .a5-card,
+  .a5-written-blank {
     padding: 0 !important;
+  }
+  .a5-written-card {
+    padding: 10mm 11mm 9mm !important;
+    overflow: hidden !important;
   }
   .a5-svg {
     width: 148.5mm !important;

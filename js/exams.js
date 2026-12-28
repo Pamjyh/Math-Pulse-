@@ -4,7 +4,7 @@
 import { apiCall, getCachedData, isCacheFresh, setCachedData, clearCacheByPrefix } from './api.js?v=5.1';
 import { ICON_TRASH, ICON_CHECK, ICON_COPY, ICON_DOWNLOAD, ICON_BOLT, ICON_PRINT } from './icons.js?v=3.3';
 import { buildExamScoreRows, formatQInfoTsv, summarizeMissingSeats, copyTextSafely, exportExamCsv } from './qinfo-export.js?v=5.9';
-import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.9';
+import { createRapidGraderController, loadAnswerConfig, saveAnswerConfig } from './rapid-grader.js?v=5.14';
 import { loadExamTrail, getStudentTrail, mergeRemoteTrail, clearExamTrail } from './grading-trail.js?v=5.11';
 import { enqueueSyncItem } from './sync-queue.js?v=5.11';
 
@@ -542,6 +542,10 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     const maxScore = Number(currentExam.max_score);
     const passPct = Number(currentExam.pass_percent || 50);
     const minPass = calcMinPass(maxScore, passPct);
+    const curCfgForLinks = loadAnswerConfig(currentExam.id, maxScore);
+    const driveLinkHtml = curCfgForLinks.drive_url
+      ? `<a href="${escapeHtml(curCfgForLinks.drive_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="เปิดไฟล์ข้อสอบใน Google Drive"><span>ไฟล์ข้อสอบ</span></a>`
+      : '';
 
     const initMap = {};
     ex.attempts.filter((a) => a.exam_id === currentExam.id && Number(a.attempt_no) === 1).forEach((a) => {
@@ -567,6 +571,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           <div class="exam-action-group">
             <button type="button" id="open-rapid-grader-btn" class="btn btn-primary btn-sm">${ICON_BOLT}<span>กดเฉลยเร็ว ก–ง</span></button>
             <button type="button" id="open-scan-sheet-btn" class="btn btn-secondary btn-sm">${ICON_PRINT}<span>สแกน A5</span></button>
+            ${driveLinkHtml}
           </div>
           <div class="exam-action-group">
             <button type="button" id="copy-qinfo-btn" class="btn btn-ghost btn-sm">${ICON_COPY}<span>คัดลอก Q-Info</span></button>

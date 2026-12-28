@@ -84,6 +84,30 @@ export function normalizeRetestTemplates(raw, mcCount) {
   return count > 0 ? out : null;
 }
 
+export function normalizeWrittenItems(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 15; i++) {
+    const v = raw[i];
+    if (!v || typeof v !== 'object' || typeof v.text !== 'string' || !v.text.trim()) continue;
+    const item = {
+      num: Math.max(1, Math.min(99, Math.round(Number(v.num) || (out.length + 1)))),
+      text: v.text.trim().slice(0, 400),
+      pts: Math.max(0, Math.min(50, Number(v.pts) || 0)),
+      lines: Math.max(1, Math.min(12, Math.round(Number(v.lines) || 3)))
+    };
+    out.push(item);
+  }
+  return out.length > 0 ? out : null;
+}
+
+export function normalizeDriveUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const url = raw.trim();
+  if (/^https:\/\/(drive|docs)\.google\.com\/[^\s"'<>]+$/i.test(url)) return url.slice(0, 500);
+  return '';
+}
+
 export function normalizeAnswerConfig(cfg) {
   const mcCount = Math.max(1, Math.min(50, Math.round(Number(cfg.mc_count) || 10)));
   const pointsPerQ = Math.max(0.25, Math.min(20, Number(cfg.points_per_q) || 1));
@@ -108,6 +132,10 @@ export function normalizeAnswerConfig(cfg) {
   };
   const templates = normalizeRetestTemplates(cfg.retest_templates, mcCount);
   if (templates) norm.retest_templates = templates;
+  const writtenItems = normalizeWrittenItems(cfg.written_items);
+  if (writtenItems) norm.written_items = writtenItems;
+  const driveUrl = normalizeDriveUrl(cfg.drive_url);
+  if (driveUrl) norm.drive_url = driveUrl;
   return norm;
 }
 
@@ -601,9 +629,14 @@ export function createRapidGraderController({ $, escapeHtml, showToast, confirmA
         } catch (err) {
           return showToast(`รูปแบบ JSON ไม่ถูกต้อง: ${err.message}`);
         }
-        const norm = saveAnswerConfig(rg.exam.id, parsed, { syncRemote: false });
+        const candidate = normalizeAnswerConfig(parsed);
+        if (JSON.stringify(candidate).length > 40000) {
+          return showToast('JSON ใหญ่เกิน 40,000 ตัวอักษร กรุณาย่อข้อความหรือเอาข้อมูลเกินออก');
+        }
+        const norm = saveAnswerConfig(rg.exam.id, candidate, { syncRemote: false });
         rg.config = norm;
         const tplCount = norm.retest_templates ? Object.keys(norm.retest_templates).length : 0;
+        const wrCount = norm.written_items ? norm.written_items.length : 0;
         const keyCount = norm.answer_key.filter(Boolean).length;
         jsonApplyBtn.disabled = true;
         jsonApplyBtn.textContent = 'กำลังซิงก์…';
@@ -615,7 +648,7 @@ export function createRapidGraderController({ $, escapeHtml, showToast, confirmA
           syncNote = '(บันทึกในเครื่องแล้ว แต่ซิงก์ขึ้น Sheets ไม่สำเร็จ)';
         }
         loadCurrentStudentState();
-        showToast(`นำเข้าเฉลย ${keyCount} ข้อ · โจทย์แก้ใหม่ ${tplCount} ข้อ ${syncNote}`);
+        showToast(`นำเข้าเฉลย ${keyCount} ข้อ · โจทย์แก้ใหม่ ${tplCount} ข้อ${wrCount ? ` · ข้อเขียนหลัง A5 ${wrCount} ข้อ` : ''} ${syncNote}`);
         render();
       });
     }

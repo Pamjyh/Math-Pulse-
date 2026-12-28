@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css?v=4.0" />
-  <link rel="stylesheet" href="css/scan.css?v=3.7" />
+  <link rel="stylesheet" href="css/scan.css?v=5.14" />
   <style id="dynamic-page-rule">@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="scan-body">
@@ -78,6 +78,13 @@
             </select>
           </div>
           <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="cfg-duplex-back">ด้านหลัง A5 (ข้อเขียน)</label>
+            <select id="cfg-duplex-back" class="form-select">
+              <option value="single">หน้าเดียว (เฉพาะกระดาษฝน OMR)</option>
+              <option value="duplex">หน้า-หลัง (ด้านหลังเป็นข้อเขียน สลับซ้าย–ขวาอัตโนมัติ)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
             <label class="form-label" for="cfg-page-lock">ตั้งค่าหน้ากระดาษตอนพิมพ์</label>
             <select id="cfg-page-lock" class="form-select">
               <option value="locked">ล็อก A4 แนวนอนอัตโนมัติ (แนะนำ)</option>
@@ -85,6 +92,7 @@
             </select>
           </div>
         </div>
+        <div id="duplex-guide-banner" class="alert alert-warn hidden" style="margin:10px 0 0; font-size:0.8125rem;"></div>
         <p id="roster-info" class="muted" style="margin:10px 0 0; font-size:0.8125rem;"></p>
       </div>
 
@@ -178,6 +186,6 @@
   </main>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/scan.js?v=5.9"></script>
+  <script type="module" src="js/scan.js?v=5.14"></script>
 </body>
 </html>
