@@ -25,6 +25,16 @@ const WARP_SCALE = 5; // 5 px per mm => 600 x 900 canonical canvas
 const WARP_W = BOX_W * WARP_SCALE; // 600
 const WARP_H = BOX_H * WARP_SCALE; // 900
 const MARKER_SIZE = 8; // 8mm x 8mm black square fiducial centered on corners
+const MID_MARKER_SIZE = 4.6; // Optional smaller mid-side markers (v5.16+, backward-compatible)
+const MID_MARKER_Y = BOX_H / 2; // 90mm below top corner center
+
+// Auto-steady multi-frame consensus state
+const autoScan = {
+  active: false,
+  timer: null,
+  frames: [], // array of { corners, results, seatNo }
+  busy: false
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -198,13 +208,16 @@ function renderA5CardSvg(student = null) {
 
   const bubblesSvg = layout.questions.map((q) => {
     const bHtml = q.bubbles.map((b) => `
-      <circle cx="${BOX_X0 + b.cx}" cy="${BOX_Y0 + b.cy}" r="${b.r}" fill="#FFFFFF" stroke="#000000" stroke-width="0.38"/>
+      <circle cx="${BOX_X0 + b.cx}" cy="${BOX_Y0 + b.cy}" r="${b.r}" fill="#FFFFFF" stroke="#6B7280" stroke-width="0.32"/>
     `).join('');
     return `
-      <text x="${BOX_X0 + q.labelX}" y="${BOX_Y0 + q.y + 1.05}" font-size="3.0" font-weight="600" text-anchor="end" fill="#000000">${q.qNo}</text>
+      <text x="${BOX_X0 + q.labelX}" y="${BOX_Y0 + q.y + 1.05}" font-size="3.0" font-weight="600" text-anchor="end" fill="#1F2937">${q.qNo}</text>
       ${bHtml}
     `;
   }).join('');
+
+  const midMarkerRect = (cx, cy) =>
+    `<rect x="${cx - MID_MARKER_SIZE / 2}" y="${cy - MID_MARKER_SIZE / 2}" width="${MID_MARKER_SIZE}" height="${MID_MARKER_SIZE}" fill="#000000"/>`;
 
   const writtenSvg = state.writtenMax > 0 ? `
     <rect x="${BOX_X0 + 3}" y="${BOX_Y0 + 157}" width="${BOX_W - 6}" height="15" rx="1.5" fill="none" stroke="#000000" stroke-width="0.4"/>
@@ -219,6 +232,8 @@ function renderA5CardSvg(student = null) {
       ${markerRect(BOX_X0 + BOX_W, BOX_Y0)}
       ${markerRect(BOX_X0, BOX_Y0 + BOX_H)}
       ${markerRect(BOX_X0 + BOX_W, BOX_Y0 + BOX_H)}
+      ${midMarkerRect(BOX_X0, BOX_Y0 + MID_MARKER_Y)}
+      ${midMarkerRect(BOX_X0 + BOX_W, BOX_Y0 + MID_MARKER_Y)}
 
       <text x="${BOX_X0 + 3}" y="${BOX_Y0 + 10}" font-size="4.2" font-weight="700" fill="#000000">กระดาษคำตอบ — ${escapeHtml(state.title.slice(0, 32))}</text>
       <text x="${BOX_X0 + 3}" y="${BOX_Y0 + 16}" font-size="3.1" fill="#000000">ห้อง ${escapeHtml(state.roomName)} · ข้อกา ${layout.n} ข้อ (${escapeHtml(state.pointsPerQ)} คะแนน/ข้อ) · ฝนทึบเต็มวง</text>
@@ -460,7 +475,11 @@ function onCvReady() {
 async function startCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1440 }
+      },
       audio: false
     });
     state.stream = stream;
@@ -469,13 +488,32 @@ async function startCamera() {
     $('video-wrap').classList.remove('hidden');
     $('stop-cam-btn').classList.remove('hidden');
     $('capture-btn').classList.remove('hidden');
+    if ($('auto-scan-btn')) $('auto-scan-btn').classList.remove('hidden');
     $('start-cam-btn').classList.add('hidden');
   } catch (err) {
     showToast('เปิดกล้องไม่สำเร็จ — ใช้ปุ่ม "เลือกรูปถ่ายใบคำตอบ" แทนได้เลยครับ');
   }
 }
 
+function stopAutoScan() {
+  autoScan.active = false;
+  autoScan.frames = [];
+  autoScan.busy = false;
+  if (autoScan.timer) {
+    clearInterval(autoScan.timer);
+    autoScan.timer = null;
+  }
+  const btn = $('auto-scan-btn');
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = 'สแกนอัตโนมัติ (3 เฟรม)';
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-secondary');
+  }
+}
+
 function stopCamera() {
+  stopAutoScan();
   if (state.stream) {
     state.stream.getTracks().forEach((t) => t.stop());
     state.stream = null;
@@ -485,16 +523,246 @@ function stopCamera() {
   $('video-wrap').classList.add('hidden');
   $('stop-cam-btn').classList.add('hidden');
   $('capture-btn').classList.add('hidden');
+  if ($('auto-scan-btn')) $('auto-scan-btn').classList.add('hidden');
   $('start-cam-btn').classList.remove('hidden');
 }
 
 /**
- * Core OMR pipeline with STRICT cv.Mat memory tracking & cleanup.
+ * Pure helper: pick the best 4-corner A5 fiducial quad from square candidates.
+ * Rejects desk smudges / keyboard blobs by checking area consistency and aspect ratio.
  */
-function processImageCanvas(srcCanvas) {
+function selectBestMarkerQuad(candidates, imgW, imgH) {
+  if (!Array.isArray(candidates) || candidates.length < 4) return null;
+  // Keep top 12 largest square candidates so search stays O(1) even on noisy desks
+  const pool = [...candidates].sort((a, b) => b.area - a.area).slice(0, 12);
+  let best = null;
+  let bestScore = -Infinity;
+
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const expectedAspect = BOX_W / BOX_H; // 0.6667
+
+  for (let a = 0; a < pool.length; a++) {
+    for (let b = a + 1; b < pool.length; b++) {
+      for (let c = b + 1; c < pool.length; c++) {
+        for (let d = c + 1; d < pool.length; d++) {
+          const pts = [pool[a], pool[b], pool[c], pool[d]];
+          const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+          const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+          // Order around centroid into tl, tr, br, bl
+          const ordered = [...pts].sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
+          // Find top-left (min x+y) and rotate
+          let tlIdx = 0;
+          for (let k = 1; k < 4; k++) {
+            if (ordered[k].x + ordered[k].y < ordered[tlIdx].x + ordered[tlIdx].y) tlIdx = k;
+          }
+          const tl = ordered[tlIdx];
+          const tr = ordered[(tlIdx + 1) % 4];
+          const br = ordered[(tlIdx + 2) % 4];
+          const bl = ordered[(tlIdx + 3) % 4];
+
+          const wTop = dist(tl, tr);
+          const wBot = dist(bl, br);
+          const hLeft = dist(tl, bl);
+          const hRight = dist(tr, br);
+          if (Math.min(wTop, wBot) < imgW * 0.18 || Math.min(hLeft, hRight) < imgH * 0.22) continue;
+
+          // Opposite sides must be reasonably balanced (perspective sanity)
+          const wBal = Math.min(wTop, wBot) / Math.max(wTop, wBot);
+          const hBal = Math.min(hLeft, hRight) / Math.max(hLeft, hRight);
+          if (wBal < 0.62 || hBal < 0.62) continue;
+
+          // Aspect ratio must resemble A5 marker box (120 x 180mm)
+          const avgW = (wTop + wBot) / 2;
+          const avgH = (hLeft + hRight) / 2;
+          const aspect = avgW / avgH;
+          if (aspect < 0.42 || aspect > 0.98) continue;
+
+          // Area consistency across all 4 black squares (desk smudges differ wildly in size)
+          const areas = pts.map((p) => p.area);
+          const minA = Math.min(...areas);
+          const maxA = Math.max(...areas);
+          const areaConsistency = minA / maxA;
+          if (areaConsistency < 0.32) continue;
+
+          // Signed area check (must be convex positive area)
+          const quadArea = Math.abs(
+            (tl.x * tr.y - tr.x * tl.y) +
+            (tr.x * br.y - br.x * tr.y) +
+            (br.x * bl.y - bl.x * br.y) +
+            (bl.x * tl.y - tl.x * bl.y)
+          ) / 2;
+          const aspectScore = 1 - Math.min(1, Math.abs(aspect - expectedAspect) / 0.35);
+          const score = (quadArea / (imgW * imgH)) * 4 + areaConsistency * 2.2 + aspectScore * 2.0 + (wBal + hBal) * 0.8;
+          if (score > bestScore) {
+            bestScore = score;
+            best = { tl, tr, br, bl, score };
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Pure helper: local ring background-normalized darkness measurement.
+ * Immune to hand/phone shadows and uneven classroom lighting.
+ */
+function measureBubbleFillFromGray(grayData, width, height, cx, cy, rPx, blackRef) {
+  const innerR = Math.max(2, rPx * 0.68);
+  const innerR2 = innerR * innerR;
+  const ringMinR = rPx * 1.24;
+  const ringMaxR = rPx * 1.72;
+  const ringMinR2 = ringMinR * ringMinR;
+  const ringMaxR2 = ringMaxR * ringMaxR;
+  const scanR = Math.ceil(ringMaxR);
+
+  const innerSamples = [];
+  const ringSamples = [];
+
+  for (let dy = -scanR; dy <= scanR; dy++) {
+    const py = Math.round(cy + dy);
+    if (py < 0 || py >= height) continue;
+    const rowOff = py * width;
+    for (let dx = -scanR; dx <= scanR; dx++) {
+      const px = Math.round(cx + dx);
+      if (px < 0 || px >= width) continue;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= innerR2) {
+        innerSamples.push(grayData[rowOff + px]);
+      } else if (d2 >= ringMinR2 && d2 <= ringMaxR2) {
+        ringSamples.push(grayData[rowOff + px]);
+      }
+    }
+  }
+
+  if (innerSamples.length === 0) return 0;
+  // Use mean of brightest 60% of outer ring pixels as true local paper luminance (ignores printed numbers/lines)
+  let paperLum = 235;
+  if (ringSamples.length >= 6) {
+    ringSamples.sort((a, b) => b - a);
+    const keep = Math.max(3, Math.ceil(ringSamples.length * 0.6));
+    let sum = 0;
+    for (let i = 0; i < keep; i++) sum += ringSamples[i];
+    paperLum = sum / keep;
+  }
+
+  let innerSum = 0;
+  for (let i = 0; i < innerSamples.length; i++) innerSum += innerSamples[i];
+  const bubbleLum = innerSum / innerSamples.length;
+
+  const denom = Math.max(35, paperLum - blackRef);
+  return Math.max(0, Math.min(1, (paperLum - bubbleLum) / denom));
+}
+
+function decideRowChoice(scores) {
+  const sorted = [...scores].sort((a, b) => b.fill - a.fill);
+  const top = sorted[0];
+  const second = sorted[1];
+  const lowest = sorted[sorted.length - 1];
+  const contrast = top.fill - second.fill;
+  const aboveFloor = top.fill - lowest.fill;
+
+  if (top.fill < 0.16 && aboveFloor < 0.12) {
+    return { detected: '', ambiguous: true, fill: Number(top.fill.toFixed(2)) };
+  }
+  if (second.fill >= 0.28 || contrast < 0.10) {
+    return { detected: top.choice, ambiguous: true, fill: Number(top.fill.toFixed(2)) };
+  }
+  return { detected: top.choice, ambiguous: false, fill: Number(top.fill.toFixed(2)) };
+}
+
+function mergeConsensusFrames(frames, mcCount) {
+  const results = [];
+  for (let i = 0; i < mcCount; i++) {
+    const counts = {};
+    let fillSum = 0;
+    let ambigVotes = 0;
+    frames.forEach((f) => {
+      const r = f.results[i];
+      if (!r) return;
+      const key = r.detected || '__BLANK__';
+      counts[key] = (counts[key] || 0) + 1;
+      fillSum += r.fill || 0;
+      if (r.ambiguous) ambigVotes++;
+    });
+    let bestChoice = '';
+    let bestVotes = 0;
+    Object.entries(counts).forEach(([ch, v]) => {
+      if (v > bestVotes) {
+        bestVotes = v;
+        bestChoice = ch === '__BLANK__' ? '' : ch;
+      }
+    });
+    results.push({
+      qNo: i + 1,
+      detected: bestChoice,
+      ambiguous: bestVotes <= frames.length / 2 || ambigVotes >= 2,
+      fill: Number((fillSum / frames.length).toFixed(2)),
+      scores: frames[frames.length - 1].results[i]?.scores || []
+    });
+  }
+  // Majority vote seat number
+  const seatCounts = {};
+  let seatNo = 0;
+  let seatVotes = 0;
+  frames.forEach((f) => {
+    if (f.seatNo > 0) {
+      seatCounts[f.seatNo] = (seatCounts[f.seatNo] || 0) + 1;
+      if (seatCounts[f.seatNo] > seatVotes) {
+        seatVotes = seatCounts[f.seatNo];
+        seatNo = f.seatNo;
+      }
+    }
+  });
+  return { seatNo, results };
+}
+
+function drawWarpOverlay(canvas, layout, results, usedMidMarkers) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.save();
+  layout.questions.forEach((q, idx) => {
+    const r = results[idx];
+    q.bubbles.forEach((b) => {
+      const isPick = r && r.detected === b.choice;
+      const px = b.cx * WARP_SCALE;
+      const py = b.cy * WARP_SCALE;
+      const rad = b.r * WARP_SCALE * 0.92;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      if (isPick && r.ambiguous) {
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 2.6;
+      } else if (isPick) {
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 2.8;
+      } else {
+        ctx.strokeStyle = 'rgba(100,116,139,0.45)';
+        ctx.lineWidth = 1.0;
+      }
+      ctx.stroke();
+    });
+  });
+  // Small corner badge showing mode
+  ctx.fillStyle = usedMidMarkers ? 'rgba(16,185,129,0.88)' : 'rgba(59,130,246,0.88)';
+  ctx.fillRect(8, 8, usedMidMarkers ? 156 : 138, 24);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 13px Anuphan, sans-serif';
+  ctx.fillText(usedMidMarkers ? '6 มาร์กเกอร์ (แก้โค้ง)' : '4 มาร์กเกอร์ (รุ่นเดิม)', 16, 24);
+  ctx.restore();
+}
+
+/**
+ * Core OMR pipeline with STRICT cv.Mat memory tracking & cleanup.
+ * Supports local ring background normalization, smart 4-corner quad scoring,
+ * and optional 6-marker bow correction (100% backward-compatible with 4-marker sheets).
+ */
+function processImageCanvas(srcCanvas, { silent = false } = {}) {
   if (!window.cv || !window.cv.Mat) {
-    showToast('กรุณากดปุ่ม "โหลดระบบสแกน OpenCV" ก่อนสแกนครับ');
-    return;
+    if (!silent) showToast('กรุณากดปุ่ม "โหลดระบบสแกน OpenCV" ก่อนสแกนครับ');
+    return null;
   }
   const cv = window.cv;
   const mats = [];
@@ -509,12 +777,12 @@ function processImageCanvas(srcCanvas) {
     const thresh = track(new cv.Mat());
     cv.adaptiveThreshold(blurred, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
 
-    // Find 4 dark square fiducial markers
+    // Find dark square fiducial markers using sub-pixel moments
     const contours = track(new cv.MatVector());
     const hierarchy = track(new cv.Mat());
     cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-    const minArea = (src.cols * src.rows) * 0.00035;
+    const minArea = (src.cols * src.rows) * 0.00028;
     const maxArea = (src.cols * src.rows) * 0.03;
     const candidates = [];
 
@@ -525,32 +793,22 @@ function processImageCanvas(srcCanvas) {
         const rect = cv.boundingRect(cnt);
         const ratio = rect.width / Math.max(rect.height, 1);
         const fill = area / Math.max(rect.width * rect.height, 1);
-        if (ratio > 0.65 && ratio < 1.45 && fill > 0.62) {
-          candidates.push({
-            x: rect.x + rect.width / 2,
-            y: rect.y + rect.height / 2,
-            area
-          });
+        if (ratio > 0.65 && ratio < 1.45 && fill > 0.65) {
+          const mom = cv.moments(cnt);
+          const cx = mom.m00 > 0 ? mom.m10 / mom.m00 : rect.x + rect.width / 2;
+          const cy = mom.m00 > 0 ? mom.m01 / mom.m00 : rect.y + rect.height / 2;
+          candidates.push({ x: cx, y: cy, area });
         }
       }
       cnt.delete();
     }
 
-    if (candidates.length < 4) {
-      showToast(`พบจุดมาร์กเกอร์เพียง ${candidates.length}/4 มุม — กรุณาถ่ายให้เห็นสี่เหลี่ยมสีดำทั้ง 4 มุมชัดเจนครับ`);
-      return;
+    const quad = selectBestMarkerQuad(candidates, src.cols, src.rows);
+    if (!quad) {
+      if (!silent) showToast(`พบจุดมาร์กเกอร์ไม่สมบูรณ์ (${candidates.length} จุด) — ถ่ายให้เห็นสี่เหลี่ยมสีดำทั้ง 4 มุมชัดเจนครับ`);
+      return null;
     }
-
-    // Pick extreme corner points by (x+y) and (x-y) and validate distinct quad
-    const tl = candidates.reduce((a, b) => (a.x + a.y < b.x + b.y ? a : b));
-    const br = candidates.reduce((a, b) => (a.x + a.y > b.x + b.y ? a : b));
-    const tr = candidates.reduce((a, b) => (a.x - a.y > b.x - b.y ? a : b));
-    const bl = candidates.reduce((a, b) => (a.x - a.y < b.x - b.y ? a : b));
-    const distinctCorners = new Set([tl, tr, br, bl]);
-    if (distinctCorners.size < 4 || (tr.x - tl.x) < src.cols * 0.25 || (bl.y - tl.y) < src.rows * 0.25) {
-      showToast('จับกรอบกระดาษ 4 มุมไม่สมบูรณ์ — กรุณาถ่ายตรงๆ ให้เห็นมาร์กเกอร์ครบ 4 มุมครับ');
-      return;
-    }
+    const { tl, tr, br, bl } = quad;
 
     // Draw detected corners on preview canvas
     const ctxSrc = srcCanvas.getContext('2d');
@@ -574,75 +832,135 @@ function processImageCanvas(srcCanvas) {
     const warpedGray = track(new cv.Mat());
     cv.warpPerspective(gray, warpedGray, M, new cv.Size(WARP_W, WARP_H));
 
-    const warpedBin = track(new cv.Mat());
-    cv.threshold(warpedGray, warpedBin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
-
-    cv.imshow($('warp-canvas'), warpedGray);
-
-    const layout = buildSheetLayout(state.mcCount);
-    const measureDarkness = (cxMm, cyMm, radiusPx) => {
-      const cx = Math.round(cxMm * WARP_SCALE);
-      const cy = Math.round(cyMm * WARP_SCALE);
-      const r = Math.max(3, Math.round(radiusPx));
-      let dark = 0;
-      let total = 0;
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy > r * r) continue;
-          const px = cx + dx;
-          const py = cy + dy;
-          if (px < 0 || py < 0 || px >= WARP_W || py >= WARP_H) continue;
-          total++;
-          if (warpedBin.ucharPtr(py, px)[0] > 127) dark++;
+    // Optional mid-side marker check for v5.16+ 6-marker bow correction
+    const searchSideMid = (expectedX, expectedY) => {
+      const rx = Math.round(expectedX);
+      const ry = Math.round(expectedY);
+      const winX = 28;
+      const winY = 48;
+      const x0 = Math.max(0, rx - winX);
+      const y0 = Math.max(0, ry - winY);
+      const x1 = Math.min(WARP_W, rx + winX);
+      const y1 = Math.min(WARP_H, ry + winY);
+      let bestX = -1;
+      let bestY = -1;
+      let bestDark = 0;
+      const box = Math.round(MID_MARKER_SIZE * WARP_SCALE * 0.42);
+      for (let py = y0 + box; py < y1 - box; py += 2) {
+        for (let px = x0 + box; px < x1 - box; px += 2) {
+          let sum = 0;
+          let cnt = 0;
+          for (let dy = -box; dy <= box; dy += 2) {
+            for (let dx = -box; dx <= box; dx += 2) {
+              sum += warpedGray.ucharPtr(py + dy, px + dx)[0];
+              cnt++;
+            }
+          }
+          const avg = sum / Math.max(1, cnt);
+          const darkScore = 255 - avg;
+          if (darkScore > bestDark) {
+            bestDark = darkScore;
+            bestX = px;
+            bestY = py;
+          }
         }
       }
-      return total > 0 ? dark / total : 0;
+      return bestDark > 140 ? { x: bestX, y: bestY } : null;
     };
 
-    // Decode 6-bit seat ID strip
+    const midL = searchSideMid(0, MID_MARKER_Y * WARP_SCALE);
+    const midR = searchSideMid(WARP_W - 1, MID_MARKER_Y * WARP_SCALE);
+    let activeGray = warpedGray;
+    let usedMidMarkers = false;
+    if (midL && midR && Math.abs(midL.x - 0) < 26 && Math.abs(midR.x - WARP_W) < 26) {
+      usedMidMarkers = true;
+      const midDstY = MID_MARKER_Y * WARP_SCALE;
+      const topSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, midR.x, midR.y, midL.x, midL.y]));
+      const topDst = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, WARP_W, midDstY, 0, midDstY]));
+      const mTop = track(cv.getPerspectiveTransform(topSrc, topDst));
+      const halfTop = track(new cv.Mat());
+      cv.warpPerspective(warpedGray, halfTop, mTop, new cv.Size(WARP_W, Math.round(midDstY)));
+
+      const botSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [midL.x, midL.y, midR.x, midR.y, WARP_W, WARP_H, 0, WARP_H]));
+      const botDst = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, WARP_W, WARP_H - midDstY, 0, WARP_H - midDstY]));
+      const mBot = track(cv.getPerspectiveTransform(botSrc, botDst));
+      const halfBot = track(new cv.Mat());
+      cv.warpPerspective(warpedGray, halfBot, mBot, new cv.Size(WARP_W, WARP_H - Math.round(midDstY)));
+
+      const stitched = track(new cv.MatVector());
+      stitched.push_back(halfTop);
+      stitched.push_back(halfBot);
+      const combined = track(new cv.Mat());
+      cv.vconcat(stitched, combined);
+      activeGray = combined;
+    }
+
+    // Calibrate true black reference from the 4 actual corner markers (shadow-safe)
+    const sampleCornerLum = (cx, cy) => {
+      const r = 6;
+      let sum = 0;
+      let cnt = 0;
+      for (let dy = -r; dy <= r; dy++) {
+        const py = Math.max(0, Math.min(WARP_H - 1, cy + dy));
+        for (let dx = -r; dx <= r; dx++) {
+          const px = Math.max(0, Math.min(WARP_W - 1, cx + dx));
+          sum += activeGray.ucharPtr(py, px)[0];
+          cnt++;
+        }
+      }
+      return sum / Math.max(1, cnt);
+    };
+    const blackRef = Math.min(95, (
+      sampleCornerLum(4, 4) +
+      sampleCornerLum(WARP_W - 5, 4) +
+      sampleCornerLum(4, WARP_H - 5) +
+      sampleCornerLum(WARP_W - 5, WARP_H - 5)
+    ) / 4);
+
+    const grayData = activeGray.data;
+    const layout = buildSheetLayout(state.mcCount);
+    const measureDarkness = (cxMm, cyMm, radiusPx) =>
+      measureBubbleFillFromGray(grayData, WARP_W, WARP_H, cxMm * WARP_SCALE, cyMm * WARP_SCALE, radiusPx, blackRef);
+
+    // Decode 6-bit seat ID strip using local ring background normalization
     let seatDecoded = 0;
     layout.seatBits.forEach((sb) => {
-      const ratio = measureDarkness(sb.cx, sb.cy, sb.size * WARP_SCALE * 0.32);
-      seatDecoded = (seatDecoded << 1) | (ratio > 0.52 ? 1 : 0);
+      const ratio = measureDarkness(sb.cx, sb.cy, sb.size * WARP_SCALE * 0.45);
+      seatDecoded = (seatDecoded << 1) | (ratio > 0.42 ? 1 : 0);
     });
 
-    // Measure every bubble row with ambiguity detection
+    // Measure every bubble row with row-relative decision & ambiguity detection
     const results = layout.questions.map((q) => {
       const scores = q.bubbles.map((b) => ({
         choice: b.choice,
-        fill: measureDarkness(b.cx, b.cy, b.r * WARP_SCALE * 0.72)
+        fill: measureDarkness(b.cx, b.cy, b.r * WARP_SCALE)
       }));
-      const sorted = [...scores].sort((a, b) => b.fill - a.fill);
-      const top = sorted[0];
-      const second = sorted[1];
-
-      let detected = '';
-      let ambiguous = false;
-      if (top.fill < 0.24) {
-        detected = '';
-        ambiguous = true; // faint or blank
-      } else if (second.fill >= 0.28 || (top.fill - second.fill) < 0.14) {
-        detected = top.choice;
-        ambiguous = true; // double-mark or unclear margin
-      } else {
-        detected = top.choice;
-      }
-
-      return { qNo: q.qNo, detected, ambiguous, fill: Number(top.fill.toFixed(2)), scores };
+      const dec = decideRowChoice(scores);
+      return { qNo: q.qNo, ...dec, scores };
     });
 
-    state.lastScan = {
+    const warpCanvas = $('warp-canvas');
+    cv.imshow(warpCanvas, activeGray);
+    drawWarpOverlay(warpCanvas, layout, results, usedMidMarkers);
+
+    const scanObj = {
       seatNo: seatDecoded >= 1 && seatDecoded <= 63 ? seatDecoded : 0,
       results,
-      writtenScore: 0
+      writtenScore: 0,
+      quad
     };
-    renderScanResult();
-    const ambigCount = results.filter((r) => r.ambiguous).length;
-    showToast(ambigCount > 0
-      ? `อ่านเสร็จแล้ว · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
-      : 'อ่านกระดาษคำตอบชัดเจนครบทุกข้อ');
+    if (!silent) {
+      state.lastScan = scanObj;
+      renderScanResult();
+      const ambigCount = results.filter((r) => r.ambiguous).length;
+      showToast(ambigCount > 0
+        ? `อ่านเสร็จแล้ว (${usedMidMarkers ? '6' : '4'} มุม) · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
+        : `อ่านกระดาษคำตอบชัดเจนครบทุกข้อ (${usedMidMarkers ? '6' : '4'} มุม)`);
+    }
+    return scanObj;
   } catch (err) {
-    showToast(`ประมวลผลภาพไม่สำเร็จ: ${err.message || err}`);
+    if (!silent) showToast(`ประมวลผลภาพไม่สำเร็จ: ${err.message || err}`);
+    return null;
   } finally {
     // STRICT OpenCV.js Mat cleanup to prevent iOS Safari crashes
     mats.forEach((m) => {
@@ -854,6 +1172,56 @@ function bindEvents() {
     canvas.getContext('2d').drawImage(video, 0, 0);
     processImageCanvas(canvas);
   });
+
+  if ($('auto-scan-btn')) {
+    $('auto-scan-btn').addEventListener('click', () => {
+      if (autoScan.active) {
+        stopAutoScan();
+        return;
+      }
+      if (!window.cv || !window.cv.Mat) {
+        showToast('กรุณาโหลดระบบสแกน OpenCV ก่อนเปิดโหมดอัตโนมัติครับ');
+        return;
+      }
+      autoScan.active = true;
+      autoScan.frames = [];
+      const btn = $('auto-scan-btn');
+      btn.setAttribute('aria-pressed', 'true');
+      btn.textContent = 'กำลังเล็ง (0/3)…';
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn-primary');
+
+      autoScan.timer = setInterval(() => {
+        if (!autoScan.active || autoScan.busy) return;
+        const video = $('cam-video');
+        if (!video || !video.videoWidth) return;
+        autoScan.busy = true;
+        try {
+          const canvas = $('src-canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          canvas.getContext('2d').drawImage(video, 0, 0);
+          const frame = processImageCanvas(canvas, { silent: true });
+          if (frame) {
+            autoScan.frames.push(frame);
+            btn.textContent = `กำลังเล็ง (${autoScan.frames.length}/3)…`;
+            if (autoScan.frames.length >= 3) {
+              const merged = mergeConsensusFrames(autoScan.frames, state.mcCount);
+              state.lastScan = { seatNo: merged.seatNo, results: merged.results, writtenScore: 0 };
+              renderScanResult();
+              const ambig = merged.results.filter((r) => r.ambiguous).length;
+              showToast(ambig > 0
+                ? `โหวต 3 เฟรมสำเร็จ · พบ ${ambig} ข้อที่ต้องตรวจซ้ำ`
+                : 'โหวต 3 เฟรมชัดเจนครบทุกข้อ ✓');
+              stopAutoScan();
+            }
+          }
+        } finally {
+          autoScan.busy = false;
+        }
+      }, 320);
+    });
+  }
 
   $('photo-input').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
