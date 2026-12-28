@@ -832,60 +832,67 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
     const warpedGray = track(new cv.Mat());
     cv.warpPerspective(gray, warpedGray, M, new cv.Size(WARP_W, WARP_H));
 
-    // Optional mid-side marker check for v5.16+ 6-marker bow correction
-    const searchSideMid = (expectedX, expectedY) => {
-      const rx = Math.round(expectedX);
-      const ry = Math.round(expectedY);
-      const winX = 28;
-      const winY = 48;
-      const x0 = Math.max(0, rx - winX);
-      const y0 = Math.max(0, ry - winY);
-      const x1 = Math.min(WARP_W, rx + winX);
-      const y1 = Math.min(WARP_H, ry + winY);
-      let bestX = -1;
-      let bestY = -1;
-      let bestDark = 0;
-      const box = Math.round(MID_MARKER_SIZE * WARP_SCALE * 0.42);
-      for (let py = y0 + box; py < y1 - box; py += 2) {
-        for (let px = x0 + box; px < x1 - box; px += 2) {
-          let sum = 0;
-          let cnt = 0;
-          for (let dy = -box; dy <= box; dy += 2) {
-            for (let dx = -box; dx <= box; dx += 2) {
-              sum += warpedGray.ucharPtr(py + dy, px + dx)[0];
-              cnt++;
-            }
-          }
-          const avg = sum / Math.max(1, cnt);
-          const darkScore = 255 - avg;
-          if (darkScore > bestDark) {
-            bestDark = darkScore;
-            bestX = px;
-            bestY = py;
+    // Optional mid-side marker check for v5.16+ 6-marker bow correction.
+    // Markers sit centered on x=0 and x=WARP_W, so only the inner ~11px strip is visible.
+    // Anchor x at 0 / WARP_W and find ONLY the vertical centroid (midY) with local contrast guard
+    // so shadows on old 4-marker sheets never trigger a false bow warp.
+    const findSideMidY = (isLeft) => {
+      const expectedY = MID_MARKER_Y * WARP_SCALE; // 450px
+      const maxShift = 28; // <= 5.6mm bow tolerance
+      const halfH = Math.round((MID_MARKER_SIZE * WARP_SCALE) / 2); // ~11px
+      const xStart = isLeft ? 0 : WARP_W - 10;
+      const xEnd = isLeft ? 10 : WARP_W;
+      const yStart = Math.max(halfH + 14, Math.round(expectedY - maxShift));
+      const yEnd = Math.min(WARP_H - halfH - 14, Math.round(expectedY + maxShift));
+
+      const stripAvg = (yc, h) => {
+        let sum = 0;
+        let cnt = 0;
+        for (let py = yc - h; py <= yc + h; py++) {
+          for (let px = xStart; px < xEnd; px++) {
+            sum += warpedGray.ucharPtr(py, px)[0];
+            cnt++;
           }
         }
+        return sum / Math.max(1, cnt);
+      };
+
+      let bestY = -1;
+      let bestContrast = 0;
+      let bestLum = 255;
+      for (let py = yStart; py <= yEnd; py++) {
+        const coreLum = stripAvg(py, Math.max(4, Math.floor(halfH * 0.6)));
+        const aboveLum = stripAvg(py - halfH - 8, 4);
+        const belowLum = stripAvg(py + halfH + 8, 4);
+        const paperLum = (aboveLum + belowLum) / 2;
+        const contrast = paperLum - coreLum;
+        if (contrast > bestContrast) {
+          bestContrast = contrast;
+          bestLum = coreLum;
+          bestY = py;
+        }
       }
-      return bestDark > 140 ? { x: bestX, y: bestY } : null;
+      return (bestY >= 0 && bestLum < 120 && bestContrast >= 65) ? bestY : null;
     };
 
-    const midL = searchSideMid(0, MID_MARKER_Y * WARP_SCALE);
-    const midR = searchSideMid(WARP_W - 1, MID_MARKER_Y * WARP_SCALE);
+    const midLY = findSideMidY(true);
+    const midRY = findSideMidY(false);
     let activeGray = warpedGray;
     let usedMidMarkers = false;
-    if (midL && midR && Math.abs(midL.x - 0) < 26 && Math.abs(midR.x - WARP_W) < 26) {
+    if (midLY !== null && midRY !== null) {
       usedMidMarkers = true;
-      const midDstY = MID_MARKER_Y * WARP_SCALE;
-      const topSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, midR.x, midR.y, midL.x, midL.y]));
+      const midDstY = Math.round(MID_MARKER_Y * WARP_SCALE);
+      const topSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, WARP_W, midRY, 0, midLY]));
       const topDst = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, WARP_W, midDstY, 0, midDstY]));
       const mTop = track(cv.getPerspectiveTransform(topSrc, topDst));
       const halfTop = track(new cv.Mat());
-      cv.warpPerspective(warpedGray, halfTop, mTop, new cv.Size(WARP_W, Math.round(midDstY)));
+      cv.warpPerspective(warpedGray, halfTop, mTop, new cv.Size(WARP_W, midDstY));
 
-      const botSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [midL.x, midL.y, midR.x, midR.y, WARP_W, WARP_H, 0, WARP_H]));
+      const botSrc = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, midLY, WARP_W, midRY, WARP_W, WARP_H, 0, WARP_H]));
       const botDst = track(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, WARP_W, 0, WARP_W, WARP_H - midDstY, 0, WARP_H - midDstY]));
       const mBot = track(cv.getPerspectiveTransform(botSrc, botDst));
       const halfBot = track(new cv.Mat());
-      cv.warpPerspective(warpedGray, halfBot, mBot, new cv.Size(WARP_W, WARP_H - Math.round(midDstY)));
+      cv.warpPerspective(warpedGray, halfBot, mBot, new cv.Size(WARP_W, WARP_H - midDstY));
 
       const stitched = track(new cv.MatVector());
       stitched.push_back(halfTop);
@@ -1203,7 +1210,14 @@ function bindEvents() {
           canvas.getContext('2d').drawImage(video, 0, 0);
           const frame = processImageCanvas(canvas, { silent: true });
           if (frame) {
-            autoScan.frames.push(frame);
+            // Require camera steadiness across consecutive frames (reject motion-blurred jumps)
+            const prev = autoScan.frames[autoScan.frames.length - 1];
+            const isSteady = !prev || (
+              Math.hypot(frame.quad.tl.x - prev.quad.tl.x, frame.quad.tl.y - prev.quad.tl.y) <= 18 &&
+              Math.hypot(frame.quad.br.x - prev.quad.br.x, frame.quad.br.y - prev.quad.br.y) <= 18
+            );
+            if (isSteady) autoScan.frames.push(frame);
+            else autoScan.frames = [frame];
             btn.textContent = `กำลังเล็ง (${autoScan.frames.length}/3)…`;
             if (autoScan.frames.length >= 3) {
               const merged = mergeConsensusFrames(autoScan.frames, state.mcCount);
