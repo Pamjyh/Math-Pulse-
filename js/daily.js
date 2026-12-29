@@ -444,6 +444,7 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
               <span class="autosave-dot" aria-hidden="true"></span>
               <span class="autosave-text">พร้อมเช็กงาน</span>
             </button>
+            <button type="button" id="edit-asg-btn" class="btn btn-secondary btn-sm" aria-label="แก้ไขข้อมูลชิ้นงานนี้">แก้ไข</button>
             <button type="button" id="delete-asg-btn" class="btn btn-danger btn-sm" aria-label="ลบชิ้นงานนี้">
               ${ICON_TRASH}
               <span>ลบชิ้นงาน</span>
@@ -558,6 +559,10 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
       showToast('ล้างสถานะกลับเป็นรอเช็กแล้ว');
     });
 
+    $('edit-asg-btn').addEventListener('click', () => {
+      openEditAssignmentSheet(currentAsg);
+    });
+
     $('delete-asg-btn').addEventListener('click', async () => {
       if (!(await confirmAction('ลบชิ้นงานนี้?', `ต้องการลบ "${currentAsg.title}" และผลการเช็กงานทั้งหมดใช่หรือไม่?`))) return;
       clearTimeout(daily.saveTimer);
@@ -587,6 +592,9 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
 
   function openNewAssignmentSheet() {
     if (!state.activeTerm) return showToast('กรุณาตั้งค่าภาคเรียนในเมนูตั้งค่าก่อน');
+    daily.editingAsgId = '';
+    if ($('new-asg-heading')) $('new-asg-heading').textContent = 'สร้างชิ้นงานในห้อง / การบ้าน';
+    if ($('create-asg-submit-btn')) $('create-asg-submit-btn').textContent = 'สร้างชิ้นงานและเริ่มเช็กทันที';
     $('new-asg-date').value = localTodayIso();
     $('new-asg-title').value = '';
     $('new-asg-topic').value = '';
@@ -595,7 +603,21 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     $('new-asg-title').focus();
   }
 
+  function openEditAssignmentSheet(asgObj) {
+    if (!asgObj) return;
+    daily.editingAsgId = asgObj.id;
+    if ($('new-asg-heading')) $('new-asg-heading').textContent = 'แก้ไขข้อมูลชิ้นงาน';
+    if ($('create-asg-submit-btn')) $('create-asg-submit-btn').textContent = 'บันทึกการแก้ไขชิ้นงาน';
+    $('new-asg-date').value = String(asgObj.assigned_date || localTodayIso()).slice(0, 10);
+    $('new-asg-title').value = asgObj.title || '';
+    $('new-asg-topic').value = asgObj.topic || '';
+    $('new-asg-type').value = asgObj.type === 'homework' ? 'homework' : 'classwork';
+    $('new-asg-sheet').classList.remove('hidden');
+    $('new-asg-title').focus();
+  }
+
   function closeNewAssignmentSheet() {
+    daily.editingAsgId = '';
     $('new-asg-sheet').classList.add('hidden');
   }
 
@@ -605,28 +627,31 @@ export function createDailyController({ state, $, on, escapeHtml, localTodayIso,
     if (!title) return;
     if (!(await flushPendingSave())) return;
 
+    const isEdit = Boolean(daily.editingAsgId);
     const btn = $('create-asg-submit-btn');
     const prev = btn.textContent;
     btn.disabled = true;
-    btn.textContent = 'กำลังสร้าง…';
+    btn.textContent = isEdit ? 'กำลังบันทึก…' : 'กำลังสร้าง…';
     try {
+      const asgData = {
+        class_id: daily.classId,
+        title,
+        type: $('new-asg-type').value,
+        topic: $('new-asg-topic').value.trim(),
+        assigned_date: $('new-asg-date').value
+      };
+      if (isEdit) asgData.id = daily.editingAsgId;
       const res = await apiCall('save_assignment_and_submissions', {
-        assignment: {
-          class_id: daily.classId,
-          title,
-          type: $('new-asg-type').value,
-          topic: $('new-asg-topic').value.trim(),
-          assigned_date: $('new-asg-date').value
-        },
+        assignment: asgData,
         submissions: []
       });
-      if (!res.ok) return showGlobalError(res.error || 'สร้างงานไม่สำเร็จ');
+      if (!res.ok) return showGlobalError(res.error || (isEdit ? 'แก้ไขงานไม่สำเร็จ' : 'สร้างงานไม่สำเร็จ'));
       clearCacheByPrefix('asg_');
       clearCacheByPrefix('rep_');
       daily.currentAsgId = res.assignment_id;
       daily.isDirty = false;
       closeNewAssignmentSheet();
-      showToast('สร้างชิ้นงานใหม่แล้ว พร้อมเช็กทันที');
+      showToast(isEdit ? 'แก้ไขข้อมูลชิ้นงานเรียบร้อยแล้ว' : 'สร้างชิ้นงานใหม่แล้ว พร้อมเช็กทันที');
       await loadClassAssignments();
     } catch (err) {
       showGlobalError(err.message);

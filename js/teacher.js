@@ -5,8 +5,8 @@ import { CONFIG } from './config.js?v=3.3';
 import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, setCachedData, clearAppCache, clearCacheByPrefix } from './api.js?v=5.1';
 import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as getActiveClassesUtil, getClassStudents as getClassStudentsUtil } from './dom-utils.js?v=5.9';
 import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
-import { createDailyController } from './daily.js?v=5.21';
-import { createExamsController } from './exams.js?v=5.26';
+import { createDailyController } from './daily.js?v=5.27';
+import { createExamsController } from './exams.js?v=5.27';
 import { createReportsController } from './reports.js?v=5.22';
 
 const state = {

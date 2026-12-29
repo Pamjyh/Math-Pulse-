@@ -89,6 +89,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     exams: [],
     attempts: [],
     formDirty: false,
+    editingExamId: '',
     retakeQueue: [],
     currentExamId: '',
     saving: false,
@@ -646,7 +647,10 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <p class="muted" style="margin:0;">บทเรียน: <strong>${escapeHtml(currentExam.topic)}</strong> · เต็ม <strong class="tabular">${maxScore}</strong> · ผ่านตั้งแต่ <strong class="tabular">${minPass}</strong> คะแนน</p>
-          <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">${ICON_TRASH}<span>ลบข้อสอบ</span></button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="edit-exam-btn" class="btn btn-secondary btn-sm">แก้ไข</button>
+            <button type="button" id="delete-exam-btn" class="btn btn-danger btn-sm">${ICON_TRASH}<span>ลบข้อสอบ</span></button>
+          </div>
         </div>
         <div class="exam-action-row">
           <div class="exam-action-group">
@@ -696,6 +700,10 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     $('exam-select').addEventListener('change', (e) => {
       ex.currentExamId = e.target.value;
       renderScoreEntry();
+    });
+
+    on('edit-exam-btn', 'click', () => {
+      openEditExamSheet(currentExam);
     });
 
     on('delete-exam-btn', 'click', async () => {
@@ -1017,6 +1025,9 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
 
   function openNewExamSheet() {
     if (!state.activeTerm) return showToast('กรุณาตั้งค่าภาคเรียนก่อน');
+    ex.editingExamId = '';
+    if ($('new-exam-heading')) $('new-exam-heading').textContent = 'สร้างรายการสอบใหม่';
+    if ($('create-exam-submit-btn')) $('create-exam-submit-btn').textContent = 'สร้างข้อสอบและไปกรอกคะแนน';
     $('new-exam-date').value = localTodayIso();
     $('new-exam-title').value = '';
     $('new-exam-topic').value = '';
@@ -1026,32 +1037,50 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     $('new-exam-title').focus();
   }
 
+  function openEditExamSheet(examObj) {
+    if (!examObj) return;
+    ex.editingExamId = examObj.id;
+    if ($('new-exam-heading')) $('new-exam-heading').textContent = 'แก้ไขรายการสอบ';
+    if ($('create-exam-submit-btn')) $('create-exam-submit-btn').textContent = 'บันทึกการแก้ไขข้อสอบ';
+    $('new-exam-date').value = String(examObj.exam_date || localTodayIso()).slice(0, 10);
+    $('new-exam-title').value = examObj.title || '';
+    $('new-exam-topic').value = examObj.topic || '';
+    $('new-exam-max').value = String(examObj.max_score || 10);
+    $('new-exam-pass').value = String(examObj.pass_percent || 50);
+    $('new-exam-sheet').classList.remove('hidden');
+    $('new-exam-title').focus();
+  }
+
   function closeNewExamSheet() {
+    ex.editingExamId = '';
     $('new-exam-sheet').classList.add('hidden');
   }
 
   async function handleCreateExamSubmit(e) {
     e.preventDefault();
+    const isEdit = Boolean(ex.editingExamId);
     const btn = $('create-exam-submit-btn');
     const prev = btn.textContent;
     btn.disabled = true;
-    btn.textContent = 'กำลังสร้าง…';
+    btn.textContent = isEdit ? 'กำลังบันทึก…' : 'กำลังสร้าง…';
     try {
-      const res = await apiCall('create_exam', {
-        class_id: ex.classId,
+      const payload = {
         title: $('new-exam-title').value.trim(),
         topic: $('new-exam-topic').value.trim(),
         exam_date: $('new-exam-date').value,
         max_score: Number($('new-exam-max').value),
         pass_percent: Number($('new-exam-pass').value || 50)
-      });
-      if (!res.ok) return showGlobalError(res.error || 'สร้างข้อสอบไม่สำเร็จ');
+      };
+      const res = isEdit
+        ? await apiCall('update_exam', { exam_id: ex.editingExamId, ...payload })
+        : await apiCall('create_exam', { class_id: ex.classId, ...payload });
+      if (!res.ok) return showGlobalError(res.error || (isEdit ? 'แก้ไขข้อสอบไม่สำเร็จ' : 'สร้างข้อสอบไม่สำเร็จ'));
       clearCacheByPrefix('rep_');
       clearCacheByPrefix('ex_');
       ex.currentExamId = res.exam.id;
-      ex.subTab = 'scores';
+      if (!isEdit) ex.subTab = 'scores';
       closeNewExamSheet();
-      showToast('สร้างรายการสอบเรียบร้อยแล้ว');
+      showToast(isEdit ? 'แก้ไขรายการสอบเรียบร้อยแล้ว' : 'สร้างรายการสอบเรียบร้อยแล้ว');
       await loadExamsAndQueue();
     } catch (err) {
       showGlobalError(err.message);
