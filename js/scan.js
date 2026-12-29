@@ -660,7 +660,9 @@ function selectBestMarkerQuad(candidates, imgW, imgH) {
  * Immune to hand/phone shadows and uneven classroom lighting.
  */
 function measureBubbleFillFromGray(grayData, width, height, cx, cy, rPx, blackRef) {
-  const innerR = Math.max(2, rPx * 0.68);
+  // Keep inner sampling disk well inside the printed circle border (0.52 * rPx)
+  // so old sheets with thick #000000 printed rings NEVER bleed into the fill score.
+  const innerR = Math.max(2, rPx * 0.52);
   const innerR2 = innerR * innerR;
   const ringMinR = rPx * 1.24;
   const ringMaxR = rPx * 1.72;
@@ -707,11 +709,10 @@ function measureBubbleFillFromGray(grayData, width, height, cx, cy, rPx, blackRe
 }
 
 function measureBubbleFillCentered(grayData, width, height, cx, cy, rPx, blackRef) {
-  // 9-direction micro-centering (±3px) to catch faint or slightly off-center student shading
+  // Tiny ±1px micro-centering only — keeps sampling disk strictly inside the printed border
   const offsets = [
     [0, 0],
-    [-3, 0], [3, 0], [0, -3], [0, 3],
-    [-2, -2], [2, -2], [-2, 2], [2, 2]
+    [-1, 0], [1, 0], [0, -1], [0, 1]
   ];
   let best = 0;
   for (let i = 0; i < offsets.length; i++) {
@@ -901,20 +902,26 @@ function drawWarpOverlay(canvas, layout, results, usedMidMarkers) {
       const isPick = r && r.detected === b.choice;
       const px = b.cx * WARP_SCALE;
       const py = (b.cy + (r && r.dyMm ? r.dyMm : 0)) * WARP_SCALE;
-      const rad = b.r * WARP_SCALE * 0.92;
-      ctx.beginPath();
-      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      const rad = Math.min(b.r, 2.35) * WARP_SCALE * 0.72;
       if (isPick && r.ambiguous) {
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.strokeStyle = '#F59E0B';
         ctx.lineWidth = 2.6;
+        ctx.stroke();
       } else if (isPick) {
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.strokeStyle = '#10B981';
         ctx.lineWidth = 2.8;
+        ctx.stroke();
       } else {
-        ctx.strokeStyle = 'rgba(100,116,139,0.45)';
-        ctx.lineWidth = 1.0;
+        // Tiny center dot instead of a full ring so it NEVER looks like double/overlapping circles
+        ctx.beginPath();
+        ctx.arc(px, py, 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(59,130,246,0.45)';
+        ctx.fill();
       }
-      ctx.stroke();
     });
   });
   // Small corner badge showing mode
@@ -1116,13 +1123,14 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
       seatDecoded = (seatDecoded << 1) | (ratio > 0.42 ? 1 : 0);
     });
 
-    // Measure every bubble row with optional row-timing alignment & micro-centering
+    // Measure every bubble row with optional row-timing alignment & safe border-free radius
+    // Use Math.min(b.r, 2.35) so old 4-marker sheets (r=2.35mm) never bleed into printed borders
     const results = layout.questions.map((q, idx) => {
       const rowIdx = idx % layout.rowsPerCol;
       const dyMm = rowShiftsPx ? (rowShiftsPx[rowIdx] || 0) / WARP_SCALE : 0;
       const scores = q.bubbles.map((b) => ({
         choice: b.choice,
-        fill: measureDarkness(b.cx, b.cy + dyMm, b.r * WARP_SCALE, true)
+        fill: measureDarkness(b.cx, b.cy + dyMm, Math.min(b.r, 2.35) * WARP_SCALE, true)
       }));
       const dec = decideRowChoice(scores);
       return { qNo: q.qNo, ...dec, scores, dyMm };
