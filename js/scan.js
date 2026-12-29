@@ -348,11 +348,13 @@ function renderPrintPreview() {
 
 function renderKeySummary() {
   const el = $('key-summary-bar');
+  if ($('scan-mc-quick')) $('scan-mc-quick').value = String(state.mcCount);
   if (!el) return;
   const key = getNormalizedKey();
   const keyed = key.filter(Boolean).length;
-  el.innerHTML = `ข้อกา <strong>${state.mcCount}</strong> ข้อ · ตั้งเฉลยไว้ <strong>${keyed}/${state.mcCount}</strong> ข้อ · ข้อเขียนเต็ม <strong>${state.writtenMax}</strong> คะแนน` +
-    (keyed === 0 ? ` <span style="color:var(--st-inc-fg);">(ยังไม่มีเฉลย — กด "วาง JSON เฉลย" ในแท็บพิมพ์กระดาษ A5 ได้เลย)</span>` : '');
+  const cols = state.mcCount <= 17 ? 1 : (state.mcCount <= 34 ? 2 : 3);
+  el.innerHTML = `กำลังสแกนแบบ <strong>${state.mcCount} ข้อ (${cols} คอลัมน์)</strong> · เฉลย <strong>${keyed}/${state.mcCount}</strong> ข้อ · ข้อเขียนเต็ม <strong>${state.writtenMax}</strong>` +
+    (keyed === 0 ? ` <span style="color:var(--st-inc-fg);">(ยังไม่มีเฉลย)</span>` : '');
 }
 
 function populateStudentSelect(selectedSeat = 0) {
@@ -628,12 +630,13 @@ function selectBestMarkerQuad(candidates, imgW, imgH) {
           const aspect = avgW / avgH;
           if (aspect < 0.42 || aspect > 0.98) continue;
 
-          // Area consistency across all 4 black squares (desk smudges differ wildly in size)
+          // Area consistency across all 4 8x8mm corners (must be >= 0.50 so 4.6mm mid-markers
+          // with ratio 0.33 and shaded 4.7mm bubbles with ratio ~0.27 can NEVER steal a corner!)
           const areas = pts.map((p) => p.area);
           const minA = Math.min(...areas);
           const maxA = Math.max(...areas);
           const areaConsistency = minA / maxA;
-          if (areaConsistency < 0.32) continue;
+          if (areaConsistency < 0.50) continue;
 
           // Signed area check (must be convex positive area)
           const quadArea = Math.abs(
@@ -832,14 +835,17 @@ function decideRowChoice(scores) {
   const sorted = [...scores].sort((a, b) => b.fill - a.fill);
   const top = sorted[0];
   const second = sorted[1];
-  const lowest = sorted[sorted.length - 1];
-  const contrast = top.fill - second.fill;
-  const aboveFloor = top.fill - lowest.fill;
+  // Use mean of the 2 lightest choices as row baseline so any uniform ring-touch
+  // from lens distortion / heavy photocopy ink cancels out cleanly across the row!
+  const baseline = ((sorted[2]?.fill || 0) + (sorted[3]?.fill || 0)) / 2;
+  const topSignal = top.fill - baseline;
+  const secondSignal = second.fill - baseline;
+  const margin = top.fill - second.fill;
 
-  if (top.fill < 0.16 && aboveFloor < 0.12) {
+  if (topSignal < 0.13) {
     return { detected: '', ambiguous: true, fill: Number(top.fill.toFixed(2)) };
   }
-  if (second.fill >= 0.28 || contrast < 0.10) {
+  if (secondSignal >= 0.18 || margin < 0.09) {
     return { detected: top.choice, ambiguous: true, fill: Number(top.fill.toFixed(2)) };
   }
   return { detected: top.choice, ambiguous: false, fill: Number(top.fill.toFixed(2)) };
@@ -848,32 +854,27 @@ function decideRowChoice(scores) {
 function mergeConsensusFrames(frames, mcCount) {
   const results = [];
   for (let i = 0; i < mcCount; i++) {
-    const counts = {};
-    let fillSum = 0;
-    let ambigVotes = 0;
+    // Temporal signal averaging across steady frames cuts camera sensor noise by ~1.7x
+    const sumByChoice = { 'ก': 0, 'ข': 0, 'ค': 0, 'ง': 0 };
+    let validFrames = 0;
+    let dySum = 0;
     frames.forEach((f) => {
-      const r = f.results[i];
-      if (!r) return;
-      const key = r.detected || '__BLANK__';
-      counts[key] = (counts[key] || 0) + 1;
-      fillSum += r.fill || 0;
-      if (r.ambiguous) ambigVotes++;
+      const r = f.results && f.results[i];
+      if (!r || !Array.isArray(r.scores) || r.scores.length === 0) return;
+      validFrames++;
+      dySum += r.dyMm || 0;
+      r.scores.forEach((s) => {
+        if (sumByChoice[s.choice] !== undefined) sumByChoice[s.choice] += s.fill || 0;
+      });
     });
-    let bestChoice = '';
-    let bestVotes = 0;
-    Object.entries(counts).forEach(([ch, v]) => {
-      if (v > bestVotes) {
-        bestVotes = v;
-        bestChoice = ch === '__BLANK__' ? '' : ch;
-      }
-    });
-    results.push({
-      qNo: i + 1,
-      detected: bestChoice,
-      ambiguous: bestVotes <= frames.length / 2 || ambigVotes >= 2,
-      fill: Number((fillSum / frames.length).toFixed(2)),
-      scores: frames[frames.length - 1].results[i]?.scores || []
-    });
+    if (validFrames > 0) {
+      const avgScores = CHOICES.map((ch) => ({ choice: ch, fill: sumByChoice[ch] / validFrames }));
+      const dec = decideRowChoice(avgScores);
+      results.push({ qNo: i + 1, ...dec, scores: avgScores, dyMm: dySum / validFrames });
+    } else {
+      const fallback = frames[frames.length - 1]?.results?.[i];
+      results.push(fallback || { qNo: i + 1, detected: '', ambiguous: true, fill: 0, scores: [] });
+    }
   }
   // Majority vote seat number
   const seatCounts = {};
@@ -972,11 +973,19 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
         const rect = cv.boundingRect(cnt);
         const ratio = rect.width / Math.max(rect.height, 1);
         const fill = area / Math.max(rect.width * rect.height, 1);
-        if (ratio > 0.65 && ratio < 1.45 && fill > 0.65) {
-          const mom = cv.moments(cnt);
-          const cx = mom.m00 > 0 ? mom.m10 / mom.m00 : rect.x + rect.width / 2;
-          const cy = mom.m00 > 0 ? mom.m01 / mom.m00 : rect.y + rect.height / 2;
-          candidates.push({ x: cx, y: cy, area });
+        if (ratio > 0.65 && ratio < 1.45 && fill > 0.68) {
+          // Polygon check: true square fiducials approximate to 4–6 vertices (rejects round shaded bubbles!)
+          const approx = new cv.Mat();
+          const peri = cv.arcLength(cnt, true);
+          cv.approxPolyDP(cnt, approx, 0.045 * peri, true);
+          const vCount = approx.rows;
+          approx.delete();
+          if (vCount >= 4 && vCount <= 6) {
+            const mom = cv.moments(cnt);
+            const cx = mom.m00 > 0 ? mom.m10 / mom.m00 : rect.x + rect.width / 2;
+            const cy = mom.m00 > 0 ? mom.m01 / mom.m00 : rect.y + rect.height / 2;
+            candidates.push({ x: cx, y: cy, area });
+          }
         }
       }
       cnt.delete();
@@ -1152,10 +1161,15 @@ function processImageCanvas(srcCanvas, { silent = false } = {}) {
       state.lastScan = scanObj;
       renderScanResult();
       const ambigCount = results.filter((r) => r.ambiguous).length;
+      const blankCount = results.filter((r) => !r.detected).length;
       const modeTag = `${usedMidMarkers ? '6' : '4'} มุม${rowShiftsPx ? '+ขีดแถว' : ''}`;
-      showToast(ambigCount > 0
-        ? `อ่านเสร็จแล้ว (${modeTag}) · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
-        : `อ่านกระดาษคำตอบชัดเจนครบทุกข้อ (${modeTag})`);
+      if (blankCount > Math.ceil(state.mcCount * 0.6)) {
+        showToast(`⚠️ ว่างเกินครึ่ง (${blankCount}/${state.mcCount} ข้อ) — เช็กช่อง "ข้อกาบนใบนี้" ให้ตรงกับกระดาษ (${state.mcCount} ข้อ)`);
+      } else {
+        showToast(ambigCount > 0
+          ? `อ่านเสร็จแล้ว (${modeTag}) · พบ ${ambigCount} ข้อที่ต้องตรวจซ้ำ`
+          : `อ่านกระดาษคำตอบชัดเจนครบทุกข้อ (${modeTag})`);
+      }
     }
     return scanObj;
   } catch (err) {
@@ -1274,6 +1288,17 @@ function bindEvents() {
     const el = $(id);
     if (el) el.addEventListener('change', syncCfg);
   });
+  if ($('scan-mc-quick')) {
+    $('scan-mc-quick').addEventListener('change', () => {
+      const nextMc = Math.max(5, Math.min(50, Math.round(Number($('scan-mc-quick').value) || 20)));
+      state.mcCount = nextMc;
+      $('cfg-mc-count').value = String(nextMc);
+      $('scan-mc-quick').value = String(nextMc);
+      renderPrintPreview();
+      renderKeySummary();
+      showToast(`ตั้งจำนวนข้อกาเป็น ${nextMc} ข้อ (${nextMc <= 17 ? 1 : (nextMc <= 34 ? 2 : 3)} คอลัมน์) แล้ว — สแกนใหม่ได้เลย`);
+    });
+  }
 
   $('print-a5-btn').addEventListener('click', () => window.print());
 

@@ -127,7 +127,13 @@
           <button type="button" id="continuous-scan-btn" class="btn btn-secondary hidden" aria-pressed="false">ส่องต่อเนื่อง (ไม่ต้องแตะ)</button>
         </div>
 
-        <div id="key-summary-bar" class="muted" style="font-size:0.8125rem; margin-bottom:10px;"></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+          <div id="key-summary-bar" class="muted" style="font-size:0.8125rem; flex:1; min-width:200px;"></div>
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8125rem; font-weight:600;">
+            <span>ข้อกาบนใบนี้:</span>
+            <input id="scan-mc-quick" type="number" min="5" max="50" value="20" class="form-input tabular" style="width:74px; padding:4px 8px;" />
+          </label>
+        </div>
 
         <div class="scan-stage">
           <div class="scan-video-wrap hidden" id="video-wrap">
@@ -188,6 +194,6 @@
   </main>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
-  <script type="module" src="js/scan.js?v=5.23"></script>
+  <script type="module" src="js/scan.js?v=5.24"></script>
 </body>
 </html>
