@@ -88,6 +88,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     subTab: 'queue',
     exams: [],
     attempts: [],
+    formDirty: false,
     retakeQueue: [],
     currentExamId: '',
     saving: false,
@@ -538,6 +539,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         else savedTotal += grp.attempts.length;
       }
       if (savedTotal > 0) {
+        ex.formDirty = false;
         clearCacheByPrefix('rep_');
         clearCacheByPrefix('ex_');
       }
@@ -998,6 +1000,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     try {
       const res = await apiCall('save_exam_attempts', { exam_id: currentExam.id, mode: 'initial', attempts });
       if (!res.ok) return showGlobalError(res.error || 'บันทึกคะแนนไม่สำเร็จ');
+      ex.formDirty = false;
       clearCacheByPrefix('rep_');
       clearCacheByPrefix('ex_');
       showToast(`บันทึกคะแนนสอบ ${attempts.length} คนเรียบร้อยแล้ว`);
@@ -1162,6 +1165,11 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
         showToast(err && err.message ? err.message : 'คัดลอกไม่สำเร็จ');
       }
     });
+    on('exams-content', 'input', (e) => {
+      if (e.target && (e.target.matches('[data-score-input]') || e.target.matches('[data-retake-input]'))) {
+        ex.formDirty = true;
+      }
+    });
     on('new-exam-form', 'submit', handleCreateExamSubmit);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -1185,5 +1193,12 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
     });
   }
 
-  return { bindEvents, refresh: loadExamsAndQueue, prefetchBadgeCount };
+  function hasUnsavedEdits() {
+    if (ex.formDirty) return true;
+    const container = $('exams-content');
+    if (!container) return false;
+    return Array.from(container.querySelectorAll('[data-retake-input]')).some((el) => String(el.value || '').trim() !== '');
+  }
+
+  return { bindEvents, refresh: loadExamsAndQueue, prefetchBadgeCount, hasUnsavedEdits };
 }
