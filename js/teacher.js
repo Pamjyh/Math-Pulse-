@@ -6,7 +6,7 @@ import { apiCall, getToken, setToken, clearToken, getCachedData, isCacheFresh, s
 import { escapeHtml, copyText as copyTextSafe, showToast, getActiveClasses as getActiveClassesUtil, getClassStudents as getClassStudentsUtil } from './dom-utils.js?v=5.9';
 import { flushSyncQueue, getPendingSyncCount } from './sync-queue.js?v=5.11';
 import { createDailyController } from './daily.js?v=5.21';
-import { createExamsController } from './exams.js?v=5.21';
+import { createExamsController } from './exams.js?v=5.25';
 import { createReportsController } from './reports.js?v=5.22';
 
 const state = {
@@ -737,7 +737,7 @@ function init() {
     const autoSyncIfSafe = () => {
       if (!getToken() || document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastAutoSyncAt < 15000) return;
+      if (now - lastAutoSyncAt < 5000) return;
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
       const rgSheet = $('rapid-grader-sheet');
@@ -757,7 +757,7 @@ function init() {
       if (document.visibilityState === 'visible') autoSyncIfSafe();
     });
     window.addEventListener('focus', autoSyncIfSafe);
-    setInterval(autoSyncIfSafe, 30000);
+    setInterval(autoSyncIfSafe, 12000);
 
     if (getToken()) {
       showAppShell();

@@ -398,7 +398,7 @@ export function createExamsController({ state, $, on, escapeHtml, localTodayIso,
           ? `ผิด ${wrongNums.length} ข้อ${hasTemplates ? ' · มีโจทย์ใหม่' : ''}`
           : `แนะนำแก้ ${recRows} ข้อ`;
         const keyPreview = (!isAbsent && hasTemplates)
-          ? computeStudentRetestKeyPreview(g.exam_id, item.student_id, selectedWrong, answerCfg.retest_templates)
+          ? computeStudentRetestKeyPreview(g.exam_id, item.student_id, selectedWrong, ansCfg.retest_templates)
           : '';
         const keyPreviewHtml = keyPreview
           ? `<details style="margin-top:3px; font-size:0.75rem;"><summary class="muted" style="cursor:pointer;">ดูเฉลยใบแก้</summary><div style="margin-top:2px; color:#166534;">${keyPreview}</div></details>`
